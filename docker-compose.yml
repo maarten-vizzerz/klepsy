@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: klepsy-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: klepsy
+      POSTGRES_PASSWORD: klepsy
+      POSTGRES_DB: klepsy
+    ports:
+      - "5545:5432"
+    volumes:
+      - klepsy-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U klepsy -d klepsy"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  klepsy-pgdata:

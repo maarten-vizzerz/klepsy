@@ -1,0 +1,25 @@
+"""Applicatie-instellingen. Alles lokaal, defaults werken out-of-the-box."""
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="KLEPSY_", env_file=".env", extra="ignore")
+
+    # Database — sluit aan op docker-compose (poort 5545 om lokale 5432 en Futuro (5544) niet te storen)
+    database_url: str = "postgresql+psycopg://klepsy:klepsy@localhost:5545/klepsy"
+
+    # Sessie-cookie ondertekening. In productie via env overschrijven.
+    secret_key: str = "dev-only-change-me-please-0123456789abcdef"
+    session_cookie: str = "klepsy_session"
+    session_max_age: int = 60 * 60 * 8  # 8 uur
+
+    # 2FA
+    totp_issuer: str = "Klepsy"
+
+    # Uploads (onderbouwing-bijlagen) worden als bytes in de DB bewaard (lokaal, simpel).
+    max_upload_mb: int = 25
+
+    cors_origins: list[str] = ["http://localhost:5174", "http://127.0.0.1:5174"]
+
+
+settings = Settings()

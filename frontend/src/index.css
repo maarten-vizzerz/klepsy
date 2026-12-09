@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+/* ---- Klepsy design tokens (overgenomen van Futuro) ------------------- */
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Sora", "Inter", system-ui, sans-serif;
+
+  /* Brand: één confident azuur-indigo accent */
+  --color-brand-50: #eef3ff;
+  --color-brand-100: #dde6ff;
+  --color-brand-200: #c2d2ff;
+  --color-brand-300: #99b2ff;
+  --color-brand-400: #6b8bfa;
+  --color-brand-500: #4468ef;
+  --color-brand-600: #2f52e0;
+  --color-brand-700: #2542bd;
+  --color-brand-800: #223a97;
+  --color-brand-900: #1b2a63;
+
+  /* Chrome: diepe indigo-navy zijbalk */
+  --color-navy: #131a33;
+  --color-navy-soft: #1d2647;
+  --color-navy-line: #2a3355;
+
+  --color-accent-500: #10a37f;
+  --color-accent-600: #0d8a6c;
+
+  /* Koele, heldere neutralen */
+  --color-ink: #101828;
+  --color-ink-soft: #475467;
+  --color-muted: #8892a6;
+  --color-surface: #ffffff;
+  --color-plane: #f4f6fb;
+  --color-line: #e6e9f2;
+
+  --color-good: #0e9f6e;
+  --color-bad: #e5484d;
+}
+
+/* ---- Data-viz palet (gevalideerd, colorblind-safe) — ongewijzigd -------- */
+:root {
+  --viz-surface: #ffffff;
+  --viz-1: #2a78d6; --viz-2: #1baf7a; --viz-3: #eda100; --viz-4: #008300;
+  --viz-5: #4a3aa7; --viz-6: #e34948; --viz-7: #e87ba4; --viz-8: #eb6834;
+  --viz-grid: #e6e9f2; --viz-axis: #c3c9d6; --viz-ink: #101828; --viz-ink-soft: #475467;
+  --viz-good: #0e9f6e; --viz-bad: #e5484d;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-plane);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Titels dragen de persoonlijkheid — Sora, strak gespatieerd */
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.014em; }
+.font-display { font-family: var(--font-display); letter-spacing: -0.014em; }
+
+* { scrollbar-width: thin; scrollbar-color: #cdd3e0 transparent; }
+.tnum { font-variant-numeric: tabular-nums; }
+.focusable:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
+
+/* Zachte, moderne kaartschaduw als hulpklasse */
+.card-shadow { box-shadow: 0 1px 2px rgba(16,24,40,0.04), 0 1px 3px rgba(16,24,40,0.06); }
