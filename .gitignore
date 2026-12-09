@@ -16,3 +16,5 @@ frontend/dist/
 /*.mp4
 /*.xlsx
 frontend/*.tsbuildinfo
+# Klantbronbestanden voor de lokale demo-seed (nooit in de publieke repo)
+backend/seed_data/

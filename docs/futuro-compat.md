@@ -38,6 +38,21 @@ geen migratie. Futuro kan Klepsy-data met deze waarden pas lezen als het de waar
 | `Role` | `CONTROLLER`, `TOEZICHTHOUDER` | ONTWERP §7 (rollen) |
 | `ImportBron` | `BANK`, `GROOTBOEK`, `OPEN_POSTEN`, `BEGROTING`, `FUTURO` | ONTWERP §3.1 |
 
+## Klepsy-eigen aanvullingen op gedeelde tabellen
+
+Gedeelde tabellen krijgen géén extra kolommen. Wat Klepsy extra nodig heeft staat in een eigen
+1:1-tabel:
+
+| Tabel | Hoort bij | Waarom |
+|---|---|---|
+| `budget_line_kenmerk` (`budget_line_id`, `looncomponent_code`) | `budget_line` | ONTWERP §5.2 route 2: de looncomponent (BRUTO/VAK/EJU/PENS/SOC) per begrotingsregel, zodat vakantiegeld naar mei en premies naar m+1 kunnen. |
+
+**Af te stemmen met Futuro:** Futuro aggregeert de loonkosten in `formatie.py` per
+(eenheid, rekening, dimensies, maand) en verliest daarbij de componentcode. Voor route 2 moet de
+Futuro-export de kolom `looncomponent` meegeven (componentcodes zoals in Futuro's
+`Looncomponent.code`: VAK, EJU, PENS, SOC, plus BRUTO). In het gebruikte EFJ-rekeningschema staan alle
+loonkosten op 4110x, dus zonder die kolom valt alles onder het brutoloonpatroon.
+
 ## Tekenconventie
 
 Klepsy volgt Futuro: in `budget_amount.bedrag` staan baten positief en lasten negatief

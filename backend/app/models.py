@@ -415,6 +415,18 @@ def _exact_een(a: str, b: str, name: str) -> CheckConstraint:
 
 
 # --------------------------------------------------------------------------- #
+# Aanvulling op de gedeelde begroting
+# --------------------------------------------------------------------------- #
+class BudgetLineKenmerk(Base):
+    """Klepsy-eigen aanvulling (1:1) op `budget_line`, zodat de gedeelde tabel ongewijzigd blijft.
+    `looncomponent_code` (BRUTO, VAK, EJU, PENS, SOC, …) uit de kolom `looncomponent` van het
+    uitwisselformaat (ONTWERP §5.2, route 2)."""
+    __tablename__ = "budget_line_kenmerk"
+    budget_line_id: Mapped[int] = mapped_column(ForeignKey("budget_line.id", ondelete="CASCADE"), primary_key=True)
+    looncomponent_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
+
+# --------------------------------------------------------------------------- #
 # Bank
 # --------------------------------------------------------------------------- #
 class Bankrekening(Base):
@@ -708,6 +720,7 @@ class Liquiditeitsprognose(Base):
     status: Mapped[PrognoseStatus] = mapped_column(_enum(PrognoseStatus, "prognose_status"),
                                                    default=PrognoseStatus.CONCEPT)
     berekend_op: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    meldingen: Mapped[list | None] = mapped_column(SA_JSON, nullable=True)   # signalering bij de berekening
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

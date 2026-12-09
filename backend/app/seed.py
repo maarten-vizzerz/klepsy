@@ -5,16 +5,28 @@ Let op: bedragen, percentages en profielen zijn VOORBEELDWAARDEN (instelbaar), n
 autoritatief — het DUO-betaalritme moet per sector/jaar worden ingesteld (open vraag §10.1).
 Patroontoewijzingen op EFJ-verdichtingen volgen zodra het rekeningschema is geïmporteerd.
 
+Staan Futuro's bronbestanden in backend/seed_data/ (niet in git: bevat klantdata), dan worden
+de org-boom en het EFJ-rekeningschema geïmporteerd en komt er een demobegroting (VOORBEELD-
+bedragen), een bankrekening met beginsaldo en een berekende prognose bij.
+
 Gebruik:  PYTHONPATH=. .venv/bin/python -m app.seed
 """
 from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .database import SessionLocal
-from .enums import Frequentie, PatroonSoort, Role, Sector
-from .models import Kasstroomcategorie, Kasstroompatroon, Organization, User
+from .engines.geld import verdeel
+from .enums import Frequentie, OrgLevel, PatroonSoort, Role, SaldoBron, Sector
+from .models import (
+    Account, AccountGroup, Bankrekening, BankSaldo, BudgetAmount, BudgetLine, BudgetLineKenmerk, BudgetVersion,
+    Kasstroomcategorie, Kasstroompatroon, Liquiditeitsprognose, Organization, OrgUnit, User,
+)
 from .security import hash_password
 
 DEMO_WACHTWOORD = "Welkom2026!"
@@ -34,6 +46,7 @@ CATEGORIEEN = [
         ("PERSONEEL", "Personeelslasten"),
         ("HUISVESTING", "Huisvestingslasten"),
         ("OVERIGE_LASTEN", "Overige lasten"),
+        ("INTEREST", "Ontvangen en betaalde interest"),
     ]),
     ("INVESTERINGEN", "Kasstroom uit investeringsactiviteiten", []),
     ("FINANCIERING", "Kasstroom uit financieringsactiviteiten", []),
@@ -101,6 +114,95 @@ def seed(db: Session) -> bool:
     return True
 
 
+# --------------------------------------------------------------------------- #
+# Demo op basis van Futuro's bronbestanden (optioneel)
+# --------------------------------------------------------------------------- #
+SEED_DIR = Path(__file__).resolve().parent.parent / "seed_data"
+ORG_XLSX = SEED_DIR / "Organisatiestructuur.xlsx"
+REK_XLSX = SEED_DIR / "Rekeningschema met EFJ coderingen.xlsx"
+DEMO_JAAR = 2027
+
+# (efj-verdichting, looncomponent, aandeel van de rijksbijdrage; lasten negatief) — VOORBEELD
+DEMO_REGELS = [
+    ("3.1.1", None, Decimal("1")),
+    ("3.5.5", None, Decimal("0.02")),
+    ("4.1.1", "BRUTO", Decimal("-0.60")),
+    ("4.1.1", "VAK", Decimal("-0.048")),      # 8 % van bruto
+    ("4.1.1", "EJU", Decimal("-0.04998")),    # 8,33 % van bruto
+    ("4.1.1", "PENS", Decimal("-0.1134")),    # 18,9 % van bruto
+    ("4.1.1", "SOC", Decimal("-0.066")),      # 11 % van bruto
+    ("4.2", None, Decimal("-0.03")),
+    ("4.3.4", None, Decimal("-0.02")),
+    ("4.3.7", None, Decimal("-0.025")),
+    ("4.4", None, Decimal("-0.08")),
+]
+
+
+def demo(db: Session, org: Organization) -> str:
+    from .importers.stamdata import importeer_organisatie, importeer_rekeningschema
+    from .inrichting import standaard_toewijzingen
+    from .prognose import bereken
+
+    if not (ORG_XLSX.exists() and REK_XLSX.exists()):
+        return "• geen bronbestanden in seed_data/; stamdata via de UI importeren"
+    res = importeer_rekeningschema(db, org.id, REK_XLSX.read_bytes())
+    standaard_toewijzingen(db, org.id, res["schema_id"])
+    importeer_organisatie(db, org.id, ORG_XLSX.read_bytes())
+
+    def eerste_rekening(efj: str) -> int | None:
+        gids = {g.id for g in db.execute(select(AccountGroup).where(AccountGroup.organization_id == org.id)).scalars()
+                if (g.efj_code or "").startswith(efj)}
+        return db.execute(select(Account.id).where(Account.group_id.in_(gids)).order_by(Account.nummer)).scalars().first()
+
+    v = BudgetVersion(organization_id=org.id, naam=f"Demobegroting {DEMO_JAAR} (VOORBEELD)", basisjaar=DEMO_JAAR,
+                      horizon_jaren=2)
+    db.add(v)
+    db.flush()
+    kps = list(db.execute(select(OrgUnit).where(OrgUnit.organization_id == org.id, OrgUnit.begrootbaar.is_(True),
+                                                OrgUnit.level == OrgLevel.KOSTENPLAATS)
+                          .order_by(OrgUnit.sort_order)).scalars())[:40]
+    bedragen = []
+    totaal_rijks = Decimal(0)
+    for i, kp in enumerate(kps):
+        rijks = Decimal(900000 + (i * 137 % 23) * 50000)       # deterministisch, VOORBEELD
+        totaal_rijks += rijks
+        for efj, lc, aandeel in DEMO_REGELS:
+            acc = eerste_rekening(efj)
+            if acc is None:
+                continue
+            line = BudgetLine(version_id=v.id, org_unit_id=kp.id, account_id=acc, bron="demo")
+            db.add(line)
+            db.flush()
+            if lc:
+                db.add(BudgetLineKenmerk(budget_line_id=line.id, looncomponent_code=lc))
+            for jaar, groei in ((DEMO_JAAR, Decimal(1)), (DEMO_JAAR + 1, Decimal("1.02"))):
+                for m, b in zip(range(1, 13), verdeel(rijks * aandeel * groei, [1] * 12)):
+                    bedragen.append({"line_id": line.id, "jaar": jaar, "maand": m, "bedrag": b})
+    db.execute(BudgetAmount.__table__.insert(), bedragen)
+
+    root = db.execute(select(OrgUnit).where(OrgUnit.organization_id == org.id, OrgUnit.parent_id.is_(None))).scalar()
+    bank_acc = eerste_rekening("1.7")
+    if bank_acc:
+        b = Bankrekening(organization_id=org.id, iban="NL91ABNA0417164300", naam="Betaalrekening (demo)",
+                         org_unit_id=root.id, account_id=bank_acc, kredietlimiet=(totaal_rijks * Decimal("0.03")).quantize(Decimal(1)),
+                         minimum_saldo=(totaal_rijks * Decimal("0.05")).quantize(Decimal(1)))
+        db.add(b)
+        db.flush()
+        db.add(BankSaldo(bankrekening_id=b.id, datum=date(DEMO_JAAR - 1, 12, 31),
+                         saldo=(totaal_rijks * Decimal("0.07")).quantize(Decimal(1)), bron=SaldoBron.HANDMATIG))
+    p = Liquiditeitsprognose(organization_id=org.id, naam=f"Prognose december {DEMO_JAAR - 1} (demo)",
+                             budget_version_id=v.id, peildatum=date(DEMO_JAAR - 1, 12, 31), horizon_maanden=18)
+    db.add(p)
+    db.flush()
+    r = bereken(db, p)
+    db.commit()
+    return f"✓ demo: {len(kps)} kostenplaatsen, {len(bedragen)} begrotingsbedragen, {r['regels']} kasstroomregels"
+
+
 if __name__ == "__main__":
     with SessionLocal() as db:
-        print("✓ seed geladen" if seed(db) else "• seed overgeslagen (organisatie bestaat al)")
+        if seed(db):
+            print("✓ seed geladen")
+            print(demo(db, db.execute(select(Organization)).scalar()))
+        else:
+            print("• seed overgeslagen (organisatie bestaat al)")

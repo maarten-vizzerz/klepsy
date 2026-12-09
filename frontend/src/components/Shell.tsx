@@ -1,12 +1,16 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { ROLE_LABEL, useAuth } from "../auth";
+import { PrognoseProvider } from "../prognose";
 
-const NAV = [
+const NAV: ({ to: string; label: string; icon: string; roles?: string[] } | { section: string })[] = [
   { to: "/dashboard", label: "Dashboard", icon: "◧" },
   { to: "/liquiditeit", label: "Liquiditeitsbegroting", icon: "▤" },
+  { to: "/prognoses", label: "Prognoses", icon: "◷" },
   { section: "Inrichting" },
+  { to: "/begrotingen", label: "Begrotingen", icon: "▦" },
+  { to: "/bank", label: "Bankrekeningen", icon: "€" },
   { to: "/patronen", label: "Kasstroompatronen", icon: "◆" },
-  { to: "/beheer", label: "Beheer & rechten", icon: "⚙", roles: ["BEHEERDER", "CONTROLLER"] },
+  { to: "/stamdata", label: "Stamdata", icon: "№" },
 ];
 
 export default function Shell() {
@@ -75,11 +79,13 @@ export default function Shell() {
       </aside>
 
       {/* Werkruimte */}
-      <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1440px] px-8 py-7">
-          <Outlet />
-        </div>
-      </main>
+      <PrognoseProvider>
+        <main className="flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-[1600px] px-8 py-7">
+            <Outlet />
+          </div>
+        </main>
+      </PrognoseProvider>
     </div>
   );
 }

@@ -43,10 +43,25 @@ De stack en projectstructuur spiegelen Futuro (`../futuro`); bij twijfel: kijk h
 
 - `backend/app/models.py` — deel 1: gedeelde stamdata (kopie Futuro), deel 2: kasstroomlaag.
 - `backend/app/enums.py` — alle enums (gedeeld + nieuw).
-- `backend/app/engines/` — `typen.py` (dataclasses), `geld.py` (Decimal, `verdeel`),
-  `kalender.py` (betaaldatum, TARGET2-werkdagen), `patroon_resolver.py`, `kasstroom_generator.py`.
-  Nog te bouwen: `netting.py`, `afgeleid.py` (nu als pas 2 in de generator), `saldo.py`, `matching.py`.
-- `backend/app/seed.py` — demo-organisatie, gebruikers, kasstroomcategorieën, systeempatronen.
+- `backend/app/engines/` — pure rekenlogica: `typen.py` (dataclasses), `geld.py` (Decimal,
+  `verdeel`), `kalender.py` (betaaldatum, TARGET2-werkdagen), `patroon_resolver.py`,
+  `kasstroom_generator.py` (incl. AFGELEID als pas 2), `categorie.py`, `saldo.py`.
+  Nog te bouwen (fase 2): `netting.py`, `matching.py`.
+- `backend/app/prognose.py` — service: DB -> engine-dataclasses -> engines -> `kasstroom_regel`.
+- `backend/app/importers/` — `tabel.py` (xlsx/csv), `begroting.py` (uitwisselformaat §5.1, puur),
+  `stamdata.py` (org-boom en rekeningschema in Futuro-formaat).
+- `backend/app/inrichting.py` — onderwijs-standaardtoewijzingen op EFJ-verdichtingen (§6).
+- `backend/app/routers/` — `stamdata`, `begrotingen`, `bank`, `patronen`, `prognoses`, `auth`.
+- `backend/app/seed.py` — demo-organisatie; met Futuro's xlsx in `backend/seed_data/` ook een
+  demobegroting + prognose. **`seed_data/` bevat klantdata en staat in .gitignore — de repo is publiek.**
+- `frontend/src/pages/` — Dashboard, Liquiditeit (matrix + drill-down), Prognoses, Begrotingen,
+  Bank, Patronen, Stamdata.
+
+## Tests
+
+- Engine- en importtests draaien zonder database.
+- `tests/test_api.py` draait de hele keten tegen database `klepsy_test` in de docker-container
+  (wordt automatisch aangemaakt; overgeslagen als Postgres niet draait).
 
 ## Ontwikkelen
 

@@ -4,6 +4,12 @@ import Shell from "./components/Shell";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import TweeFA from "./pages/TweeFA";
+import Liquiditeit from "./pages/Liquiditeit";
+import Prognoses from "./pages/Prognoses";
+import Begrotingen from "./pages/Begrotingen";
+import Bank from "./pages/Bank";
+import Patronen from "./pages/Patronen";
+import Stamdata from "./pages/Stamdata";
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -25,6 +31,12 @@ export default function App() {
       <Route element={<Shell />}>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/liquiditeit" element={<Liquiditeit />} />
+        <Route path="/prognoses" element={<Prognoses />} />
+        <Route path="/begrotingen" element={<Begrotingen />} />
+        <Route path="/bank" element={<Bank />} />
+        <Route path="/patronen" element={<Patronen />} />
+        <Route path="/stamdata" element={<Stamdata />} />
         <Route path="/2fa" element={<TweeFA />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
