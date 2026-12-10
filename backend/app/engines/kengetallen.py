@@ -109,13 +109,17 @@ def bereken(balans: Balans, totale_baten: Decimal, liquide_reeks: Iterable[tuple
 
 def balans_uit_rekeningen(jaar: int, saldi: Iterable[tuple[str, str, bool, Decimal]]) -> Balans:
     """Balans uit rekeningsaldi (D = +): per rekening (efj-pad als 'code>code>…', type, is_investering, saldo).
+    De balanszijde volgt uit de verdichting (1.x activa, 2.x passiva), niet uit het rekeningtype.
     EFJ-indeling: 1.2 MVA (1.2.1 gebouwen), 1.5 vorderingen, 1.4 voorraden, 1.7 liquide middelen,
     2.1 eigen vermogen, 2.2 voorzieningen, 2.4 kortlopende schulden."""
     s = {k: NUL for k in ("vlottend", "liquide", "kort", "ev", "vz", "activa", "gebouwen_aanschaf", "mva", "mva_geb")}
     for pad, typ, is_inv, saldo in saldi:
-        codes = pad.split(">")
+        codes = pad.split(">") if pad else []
         heeft = lambda c: c in codes  # noqa: E731
-        if typ == "ACTIVA":
+        # de EFJ-verdichting bepaalt de balanszijde (een rekening-courant van type ACTIVA kan onder
+        # 2.4 kortlopende schulden staan); het rekeningtype is alleen de terugval zonder verdichting
+        zijde = "ACTIVA" if codes and codes[0].startswith("1") else "PASSIVA" if codes and codes[0].startswith("2") else typ
+        if zijde == "ACTIVA":
             s["activa"] += saldo
             if heeft("1.7"):
                 s["liquide"] += saldo
@@ -127,7 +131,7 @@ def balans_uit_rekeningen(jaar: int, saldi: Iterable[tuple[str, str, bool, Decim
                     s["mva_geb"] += saldo
                     if is_inv:
                         s["gebouwen_aanschaf"] += saldo
-        elif typ == "PASSIVA":
+        elif zijde == "PASSIVA":
             if heeft("2.1"):
                 s["ev"] -= saldo
             elif heeft("2.2"):

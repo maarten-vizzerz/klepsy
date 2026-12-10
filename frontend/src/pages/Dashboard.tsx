@@ -6,6 +6,7 @@ import { datumNL, eur0, OrgSelect, PageTitle, periodeLabel } from "../components
 import { Badge, Card, CardHeader, Empty, Spinner, StatTile } from "../components/ui";
 import { usePrognose } from "../prognose";
 import { PrognoseKiezer } from "./Liquiditeit";
+import { type KG, KengetalTegels } from "./Kengetallen";
 
 interface Saldo extends SaldoData {
   beginsaldo: number;
@@ -28,6 +29,7 @@ export default function Dashboard() {
     queryFn: () => api.get(`/api/prognoses/${huidig!.id}/saldo${orgUnitId ? `?org_unit_id=${orgUnitId}` : ""}`),
     enabled: !!huidig,
   });
+  const kg = useQuery<KG>({ queryKey: ["kengetallen", huidig?.id], queryFn: () => api.get(`/api/prognoses/${huidig!.id}/kengetallen`), enabled: !!huidig });
   const meld = useQuery<{ per_code: Record<string, number> }>({
     queryKey: ["meldingen", huidig?.id],
     queryFn: () => api.get(`/api/prognoses/${huidig!.id}/meldingen`),
@@ -68,6 +70,8 @@ export default function Dashboard() {
               sub={`kredietlimiet € ${eur0(-s.ondergrens)}`} />
           </div>
 
+          {kg.data?.balans && <KengetalTegels k={kg.data} />}
+
           <Card>
             <CardHeader title="Saldoverloop — direct beschikbaar" sub="Per dag; exclusief spaarrekeningen. Gestippeld: minimumsaldo en kredietlimiet." />
             <div className="px-5 pb-4 pt-3"><SaldoChart data={s} /></div>
@@ -105,6 +109,12 @@ export default function Dashboard() {
                   <div key={i} className="flex items-start gap-2">
                     <Badge tone={SIGNAAL[g.code]?.tone ?? "warn"}>⚠ {SIGNAAL[g.code]?.label ?? g.code}</Badge>
                     <span className="text-ink-soft">{g.tekst}{g.datum ? ` (${datumNL(g.datum)})` : ""}</span>
+                  </div>
+                ))}
+                {kg.data?.signalen.map((s) => (
+                  <div key={s.code} className="flex items-start gap-2">
+                    <Badge tone={s.code === "BOVENMATIG_EV" ? "warn" : "bad"}>⚠ {s.code.toLowerCase().replace(/_/g, " ")}</Badge>
+                    <span className="text-ink-soft">{s.tekst} — <Link to="/kengetallen" className="text-brand-700 underline">kengetallen</Link></span>
                   </div>
                 ))}
                 {meld.data && Object.entries(meld.data.per_code).map(([code, n]) => (

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import { eur0, Field, Fout, inputCls, OrgSelect, PageTitle, useOrgBoom } from "../components/form";
+import { eur0, Field, Fout, inputCls, inputW, OrgSelect, PageTitle, useOrgBoom } from "../components/form";
 import { Badge, Button, Card, CardHeader, Drawer, Spinner } from "../components/ui";
 import { confirmEn } from "./Prognoses";
 
@@ -200,7 +200,7 @@ function EffectiefView() {
     <Card>
       <CardHeader title="Effectief patroon per begrotingsregel" sub={v ? `${v.naam} · januari ${v.basisjaar} · klik voor begroot vs. kasstroom` : ""}
         right={<div className="flex items-center gap-2">
-          <select className={`${inputCls} w-56`} value={v?.id ?? ""} onChange={(e) => setVid(Number(e.target.value))}>{versies.data?.map((x) => <option key={x.id} value={x.id}>{x.naam}</option>)}</select>
+          <select className={inputW("w-56")} value={v?.id ?? ""} onChange={(e) => setVid(Number(e.target.value))}>{versies.data?.map((x) => <option key={x.id} value={x.id}>{x.naam}</option>)}</select>
           <div className="w-64"><OrgSelect value={org} onChange={setOrg} /></div>
           <label className="flex items-center gap-1 whitespace-nowrap text-[12.5px]"><input type="checkbox" checked={alleenMeldingen} onChange={(e) => setAlleen(e.target.checked)} /> alleen meldingen</label>
         </div>} />

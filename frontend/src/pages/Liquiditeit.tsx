@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
-import { eur0, inputCls, OrgSelect, PageTitle, periodeLabel } from "../components/form";
+import { eur0, inputCls, inputW, OrgSelect, PageTitle, periodeLabel } from "../components/form";
 import { Badge, Card, Drawer, Empty, Spinner } from "../components/ui";
 import { usePrognose } from "../prognose";
 
@@ -16,7 +16,7 @@ interface Cel { id: number; datum: string; bedrag: number; herkomst: string; her
 export function PrognoseKiezer() {
   const { prognoses, huidig, kies } = usePrognose();
   return (
-    <select className={`${inputCls} w-64`} value={huidig?.id ?? ""} onChange={(e) => kies(Number(e.target.value))}>
+    <select className={inputW("w-64")} value={huidig?.id ?? ""} onChange={(e) => kies(Number(e.target.value))}>
       {prognoses.map((p) => <option key={p.id} value={p.id}>{p.naam}{p.status === "DEFINITIEF" ? " (definitief)" : ""}</option>)}
     </select>
   );

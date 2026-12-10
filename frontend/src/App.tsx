@@ -13,6 +13,10 @@ import Stamdata from "./pages/Stamdata";
 import Realisatie from "./pages/Realisatie";
 import OpenPosten from "./pages/OpenPosten";
 import Verplichtingen from "./pages/Verplichtingen";
+import Scenarios from "./pages/Scenarios";
+import Vergelijken from "./pages/Vergelijken";
+import Kengetallen from "./pages/Kengetallen";
+import Rapport from "./pages/Rapport";
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -43,6 +47,10 @@ export default function App() {
         <Route path="/realisatie" element={<Realisatie />} />
         <Route path="/open-posten" element={<OpenPosten />} />
         <Route path="/verplichtingen" element={<Verplichtingen />} />
+        <Route path="/scenarios" element={<Scenarios />} />
+        <Route path="/vergelijken" element={<Vergelijken />} />
+        <Route path="/kengetallen" element={<Kengetallen />} />
+        <Route path="/rapport" element={<Rapport />} />
         <Route path="/2fa" element={<TweeFA />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>

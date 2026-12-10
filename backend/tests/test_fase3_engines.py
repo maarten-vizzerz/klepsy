@@ -82,7 +82,8 @@ def test_balans_uit_efj_rekeningen():
     saldi = [("1.2>1.2.1", "ACTIVA", True, D("2000000")), ("1.2>1.2.1", "ACTIVA", False, D("-800000")),
              ("1.2>1.2.2", "ACTIVA", True, D("900000")), ("1.5>1.5.1", "ACTIVA", False, D("300000")),
              ("1.7", "ACTIVA", False, D("1200000")), ("2.1>2.1.1", "PASSIVA", False, D("-2500000")),
-             ("2.2", "PASSIVA", False, D("-400000")), ("2.4>2.4.7", "PASSIVA", False, D("-700000"))]
+             ("2.2", "PASSIVA", False, D("-400000")), ("2.4>2.4.7", "PASSIVA", False, D("-500000")),
+             ("2.4>2.4.9", "ACTIVA", False, D("-200000"))]      # rekening-courant van type ACTIVA onder 2.4
     b = balans_uit_rekeningen(2026, saldi)
     assert (b.aanschafwaarde_gebouwen, b.boekwaarde_overige_mva) == (D("2000000"), D("900000"))
     assert (b.liquide_middelen, b.vlottende_activa_excl_liquide, b.kortlopende_schulden) == (D("1200000"), D("300000"), D("700000"))

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, eur } from "../api";
-import { Field, Fout, inputCls, PageTitle } from "../components/form";
+import { Field, Fout, inputCls, inputW, PageTitle } from "../components/form";
 import { Badge, Button, Card, CardHeader, Empty } from "../components/ui";
 import { confirmEn } from "./Prognoses";
 
@@ -52,7 +52,7 @@ export default function Begrotingen() {
                 <div className="space-y-3 p-5">
                   <div className="flex flex-wrap items-end gap-2">
                     <input type="file" accept=".xlsx,.csv" className="text-[13px]" onChange={(e) => setBestand({ ...bestand, [v.id]: e.target.files?.[0] ?? null })} />
-                    <select className={`${inputCls} w-auto`} value={onbekend} onChange={(e) => setOnbekend(e.target.value)} title="Wat te doen met onbekende sleutels">
+                    <select className={inputW("w-auto")} value={onbekend} onChange={(e) => setOnbekend(e.target.value)} title="Wat te doen met onbekende sleutels">
                       <option value="weigeren">Bij fouten: niets importeren</option>
                       <option value="overslaan">Foute regels overslaan</option>
                       <option value="aanmaken">Onbekende dimensies aanmaken</option>

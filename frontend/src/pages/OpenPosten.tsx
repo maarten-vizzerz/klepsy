@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import { datumNL, eur0, Field, Fout, inputCls, PageTitle } from "../components/form";
+import { datumNL, eur0, Field, Fout, inputCls, inputW, PageTitle } from "../components/form";
 import { Badge, Button, Card, CardHeader, Empty } from "../components/ui";
 
 interface Post { id: number; soort: string; relatie_naam: string | null; factuurnummer: string | null; factuurdatum: string | null;
@@ -44,7 +44,7 @@ export default function OpenPosten() {
       <div className="grid gap-5 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader title={d?.peildatum ? `Ouderdomsanalyse per ${datumNL(d.peildatum)}` : "Ouderdomsanalyse"}
-            right={d && d.momentopnamen.length > 1 ? <select className={`${inputCls} w-44`} value={pd ?? d.peildatum ?? ""} onChange={(e) => setPd(e.target.value)}>
+            right={d && d.momentopnamen.length > 1 ? <select className={inputW("w-44")} value={pd ?? d.peildatum ?? ""} onChange={(e) => setPd(e.target.value)}>
               {d.momentopnamen.map((m) => <option key={m} value={m}>{datumNL(m)}</option>)}</select> : undefined} />
           {!d?.peildatum ? <div className="p-5"><Empty>Nog geen open posten geïmporteerd.</Empty></div> : (
             <div className="p-5">

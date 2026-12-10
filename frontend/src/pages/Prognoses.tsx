@@ -12,9 +12,11 @@ export default function Prognoses() {
   const { prognoses, kies } = usePrognose();
   const versies = useQuery<{ id: number; naam: string; basisjaar: number }[]>({ queryKey: ["begrotingen"], queryFn: () => api.get("/api/begrotingen") });
   const [form, setForm] = useState({ naam: "", budget_version_id: 0, peildatum: new Date().toISOString().slice(0, 10), horizon_maanden: 18,
-    weken_detail: 13, inhaal: false, vervallen_open_post_dagen: 14 });
+    weken_detail: 13, inhaal: false, vervallen_open_post_dagen: 14, scenario_id: "" as string | number });
+  const scenarios = useQuery<{ id: number; naam: string }[]>({ queryKey: ["scenarios"], queryFn: () => api.get("/api/scenarios") });
   const vernieuw = () => qc.invalidateQueries();
-  const maak = useMutation({ mutationFn: () => api.post("/api/prognoses", { ...form, budget_version_id: form.budget_version_id || versies.data?.[0]?.id }),
+  const maak = useMutation({ mutationFn: () => api.post("/api/prognoses", { ...form, budget_version_id: form.budget_version_id || versies.data?.[0]?.id,
+    scenario_id: form.scenario_id ? Number(form.scenario_id) : null }),
     onSuccess: (p: any) => { kies(p.id); vernieuw(); setForm({ ...form, naam: "" }); } });
   const actie = useMutation({ mutationFn: ({ id, wat }: { id: number; wat: string }) =>
     wat === "verwijder" ? api.del(`/api/prognoses/${id}`) : api.post(`/api/prognoses/${id}/${wat}`), onSuccess: vernieuw });
@@ -45,6 +47,7 @@ export default function Prognoses() {
                       <td className="pr-3"><Badge tone={p.status === "DEFINITIEF" ? "good" : "neutral"}>{p.status.toLowerCase()}</Badge></td>
                       <td className="pr-3 text-right tnum">{p.regels}</td>
                       <td className="space-x-1 whitespace-nowrap text-right">
+                        <a href={`/api/prognoses/${p.id}/export.xlsx`} className="focusable inline-flex rounded-lg px-2.5 py-1.5 text-[13px] text-ink-soft hover:bg-plane">Excel ↓</a>
                         {p.status === "CONCEPT" && magInrichten && <Button size="sm" variant="outline" onClick={() => actie.mutate({ id: p.id, wat: "bereken" })}>Herbereken</Button>}
                         {p.status === "CONCEPT" && magDefinitief && <Button size="sm" variant="outline" onClick={() => confirmEn(`"${p.naam}" definitief maken? De prognose wordt bevroren.`, () => actie.mutate({ id: p.id, wat: "definitief" }))}>Definitief</Button>}
                         {p.status === "CONCEPT" && magInrichten && <Button size="sm" variant="ghost" onClick={() => confirmEn(`"${p.naam}" verwijderen?`, () => actie.mutate({ id: p.id, wat: "verwijder" }))}>✕</Button>}
@@ -67,6 +70,8 @@ export default function Prognoses() {
                   {versies.data?.map((v) => <option key={v.id} value={v.id}>{v.naam}</option>)}
                 </select>
               </Field>
+              <Field label="Scenario"><select className={inputCls} value={form.scenario_id} onChange={(e) => setForm({ ...form, scenario_id: e.target.value })}>
+                <option value="">Geen (basis)</option>{scenarios.data?.map((s) => <option key={s.id} value={s.id}>{s.naam}</option>)}</select></Field>
               <Field label="Peildatum" hint="Beginsaldo op deze datum; kasstromen daarna."><input type="date" className={inputCls} value={form.peildatum} onChange={(e) => setForm({ ...form, peildatum: e.target.value })} /></Field>
               <div className="grid grid-cols-2 gap-2">
                 <Field label="Horizon (maanden)"><input type="number" min={1} max={120} className={inputCls} value={form.horizon_maanden} onChange={(e) => setForm({ ...form, horizon_maanden: Number(e.target.value) })} /></Field>

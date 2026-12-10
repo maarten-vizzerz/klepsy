@@ -148,3 +148,95 @@ export function SaldoChart({ data }: { data: SaldoData }) {
     </div>
   );
 }
+
+// --------------------------------------------------------------------------- //
+// Meerdere reeksen over maanden (één as), met referentielijnen en crosshair
+// --------------------------------------------------------------------------- //
+/** Vaste categorische volgorde (gevalideerd palet, zie index.css --viz-*); nooit doorrotëren. */
+export const REEKS_KLEUREN = ["#2a78d6", "#1baf7a", "#eda100", "#4a3aa7"];
+
+export interface Reeks { naam: string; kort?: string; kleur: string; punten: { x: string; y: number | null }[] }
+
+export function MultiLineChart({ reeksen, referenties = [], format = fmtEur, as = fmtK, hoogte = 260 }: {
+  reeksen: Reeks[]; referenties?: { y: number; label: string }[]; format?: (n: number) => string;
+  as?: (n: number) => string; hoogte?: number }) {
+  const { ref, w } = useSize<HTMLDivElement>();
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [tip, setTip] = useState({ html: "", x: 0, y: 0 });
+  const m = { t: 14, r: 120, b: 26, l: 58 };
+
+  useEffect(() => {
+    const svg = d3.select(svgRef.current);
+    svg.selectAll("*").remove();
+    const xs = Array.from(new Set(reeksen.flatMap((r) => r.punten.map((p) => p.x)))).sort();
+    const ys = reeksen.flatMap((r) => r.punten.map((p) => p.y)).filter((v): v is number => v !== null)
+      .concat(referenties.map((r) => r.y));
+    if (!xs.length || !ys.length || w < 120) return;
+    const iw = w - m.l - m.r, ih = hoogte - m.t - m.b;
+    const x = d3.scalePoint<string>().domain(xs).range([0, iw]).padding(0.2);
+    const lo = Math.min(...ys), hi = Math.max(...ys);
+    const y = d3.scaleLinear().domain([Math.min(0, lo), hi + (hi - Math.min(0, lo)) * 0.05]).nice().range([ih, 0]);
+    const g = svg.append("g").attr("transform", `translate(${m.l},${m.t})`);
+    g.append("g").call(d3.axisLeft(y).ticks(5).tickFormat((d) => as(+d)).tickSize(-iw))
+      .call((s) => s.select(".domain").remove())
+      .call((s) => s.selectAll(".tick line").attr("stroke", GRID))
+      .call((s) => s.selectAll("text").attr("fill", MUTED).attr("font-size", 11));
+    const stap = Math.ceil(xs.length / Math.max(1, Math.floor(iw / 60)));
+    g.append("g").attr("transform", `translate(0,${ih})`)
+      .call(d3.axisBottom(x).tickValues(xs.filter((_, i) => i % stap === 0)).tickSize(0).tickPadding(8)
+        .tickFormat((d) => { const [j, mm] = String(d).split("-"); return `${["jan","feb","mrt","apr","mei","jun","jul","aug","sep","okt","nov","dec"][Number(mm) - 1]} ${j.slice(2)}`; }))
+      .call((s) => s.select(".domain").attr("stroke", AXIS))
+      .call((s) => s.selectAll("text").attr("fill", INK_SOFT).attr("font-size", 11));
+    referenties.forEach((r) => {
+      g.append("line").attr("x1", 0).attr("x2", iw).attr("y1", y(r.y)).attr("y2", y(r.y))
+        .attr("stroke", BAD).attr("stroke-width", 1.25).attr("stroke-dasharray", "4 4");
+      g.append("text").attr("x", 4).attr("y", y(r.y) - 5).attr("fill", INK_SOFT).attr("font-size", 11)
+        .attr("paint-order", "stroke").attr("stroke", "#fff").attr("stroke-width", 4).text(r.label);
+    });
+    const lijn = d3.line<{ x: string; y: number | null }>().defined((p) => p.y !== null)
+      .x((p) => x(p.x)!).y((p) => y(p.y!)).curve(d3.curveMonotoneX);
+    // directe labels aan het lijneinde, uit elkaar geschoven bij botsing
+    const eindes = reeksen.map((r) => { const l = [...r.punten].reverse().find((p) => p.y !== null); return { r, y: l ? y(l.y!) : 0 }; })
+      .sort((a, b) => a.y - b.y);
+    for (let i = 1; i < eindes.length; i++) if (eindes[i].y - eindes[i - 1].y < 14) eindes[i].y = eindes[i - 1].y + 14;
+    reeksen.forEach((r) => {
+      g.append("path").datum(r.punten).attr("fill", "none").attr("stroke", r.kleur).attr("stroke-width", 2).attr("d", lijn);
+    });
+    eindes.forEach(({ r, y: ly }) => g.append("text").attr("x", iw + 8).attr("y", ly + 4).attr("fill", INK_SOFT)
+      .attr("font-size", 11.5).attr("font-weight", 600).text(r.kort ?? (r.naam.length > 16 ? r.naam.slice(0, 15) + "…" : r.naam)));
+
+    const kruis = g.append("line").attr("y1", 0).attr("y2", ih).attr("stroke", AXIS).attr("opacity", 0);
+    const stippen = reeksen.map((r) => g.append("circle").attr("r", 4).attr("fill", r.kleur).attr("stroke", "#fff").attr("stroke-width", 2).attr("opacity", 0));
+    g.append("rect").attr("width", iw).attr("height", ih).attr("fill", "transparent")
+      .on("mousemove", (e) => {
+        const [mx] = d3.pointer(e);
+        const i = Math.max(0, Math.min(xs.length - 1, Math.round((mx - x(xs[0])!) / (x.step() || 1))));
+        const px = x(xs[i])!;
+        kruis.attr("x1", px).attr("x2", px).attr("opacity", 1);
+        const regels = reeksen.map((r, k) => {
+          const p = r.punten.find((q) => q.x === xs[i]);
+          if (p && p.y !== null) stippen[k].attr("cx", px).attr("cy", y(p.y)).attr("opacity", 1); else stippen[k].attr("opacity", 0);
+          return `<span style="color:${r.kleur}">●</span> ${r.naam}: ${p && p.y !== null ? format(p.y) : "–"}`;
+        });
+        const [tx, ty] = d3.pointer(e, ref.current);
+        setTip({ html: `<b>${xs[i]}</b><br/>${regels.join("<br/>")}`, x: tx, y: ty });
+      })
+      .on("mouseleave", () => { kruis.attr("opacity", 0); stippen.forEach((s) => s.attr("opacity", 0)); setTip({ html: "", x: 0, y: 0 }); });
+  }, [reeksen, referenties, w]);
+
+  return (
+    <div ref={ref} className="relative">
+      <svg ref={svgRef} width={w} height={hoogte} role="img" aria-label={reeksen.map((r) => r.naam).join(" vs ")} />
+      {reeksen.length > 1 && (
+        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          {reeksen.map((r) => (
+            <span key={r.naam} className="inline-flex items-center gap-1.5 text-[12px] text-ink-soft">
+              <span className="inline-block h-0.5 w-4 rounded" style={{ background: r.kleur }} />{r.naam}
+            </span>
+          ))}
+        </div>
+      )}
+      <Tooltip {...tip} />
+    </div>
+  );
+}

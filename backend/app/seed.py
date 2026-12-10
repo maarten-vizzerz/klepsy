@@ -197,6 +197,7 @@ def demo(db: Session, org: Organization) -> str:
     db.add(p)
     db.flush()
     r = bereken(db, p)
+    _demo_sturing(db, org, v, p, eerste_rekening, totaal_rijks)
     db.commit()
     return f"✓ demo: {len(kps)} kostenplaatsen, {len(bedragen)} begrotingsbedragen, {r['regels']} kasstroomregels"
 
@@ -249,6 +250,51 @@ def _demo_realisatie(db: Session, org: Organization, root: OrgUnit, eerste_reken
                             tegenrekening_iban="NL20INGB0001234567", account_id=acc_schoon, org_unit_id=root.id,
                             termijnbedrag=rond(Decimal("14300")), startdatum=date(DEMO_JAAR - 1, 8, 1), einddatum=None))
     db.flush()
+
+
+def _demo_sturing(db: Session, org: Organization, v: BudgetVersion, basis: Liquiditeitsprognose, eerste_rekening,
+                  totaal_rijks: Decimal) -> None:
+    """Fase 3-demo: sluitende beginbalans 2027 (fictief) en een scenario met eigen prognose."""
+    from .enums import ScenarioMutatieSoort
+    from .models import BalanceEntry, Scenario, ScenarioMutatie
+    from .prognose import bereken
+
+    def rek(efj: str, investering: bool | None = None) -> int | None:
+        gids = {g.id for g in db.execute(select(AccountGroup).where(AccountGroup.organization_id == org.id)).scalars()
+                if (g.efj_code or "") == efj or (g.efj_code or "").startswith(efj + ".")}
+        q = select(Account).where(Account.group_id.in_(gids)).order_by(Account.nummer)
+        for a in db.execute(q).scalars():
+            if investering is None or (a.soort.value == "INVESTERINGEN") == investering:
+                return a.id
+        return None
+
+    r = lambda x: (totaal_rijks * Decimal(x)).quantize(Decimal(1))  # noqa: E731
+    posten = [(rek("1.2.1", True), r("0.50")), (rek("1.2.1", False), -r("0.20")), (rek("1.2.2", True), r("0.07")),
+              (rek("1.5"), r("0.025")), (eerste_rekening("1.7"), r("0.07")), (rek("2.2"), -r("0.05")),
+              (rek("2.4"), -r("0.09"))]
+    posten = [(a, b) for a, b in posten if a]
+    ev = rek("2.1")
+    if not ev or len(posten) < 7:
+        return
+    posten.append((ev, -sum(b for _, b in posten)))         # sluitend
+    for acc, bedrag in posten:
+        db.add(BalanceEntry(organization_id=org.id, account_id=acc, jaar=DEMO_JAAR, maand=1, bedrag=bedrag,
+                            is_beginbalans=True, toelichting="demo-beginbalans (fictief)"))
+    s = Scenario(organization_id=org.id, naam="Leerlingendaling −3 % (demo)",
+                 omschrijving="Rijksbijdragen −3 % vanaf het schooljaar 2027/28")
+    db.add(s)
+    db.flush()
+    g31 = db.execute(select(AccountGroup.id).where(AccountGroup.organization_id == org.id,
+                                                   AccountGroup.efj_code == "3.1")).scalar()
+    if g31:
+        db.add(ScenarioMutatie(scenario_id=s.id, soort=ScenarioMutatieSoort.PERCENTAGE, account_group_id=g31,
+                               vanaf_jaar=DEMO_JAAR, vanaf_maand=8, percentage=Decimal("-0.03")))
+    db.flush()
+    sp = Liquiditeitsprognose(organization_id=org.id, naam=f"{basis.naam} — leerlingendaling", budget_version_id=v.id,
+                              peildatum=basis.peildatum, horizon_maanden=basis.horizon_maanden, scenario_id=s.id)
+    db.add(sp)
+    db.flush()
+    bereken(db, sp)
 
 
 if __name__ == "__main__":

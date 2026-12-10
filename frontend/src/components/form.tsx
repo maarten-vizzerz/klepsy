@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 
 export const inputCls = "focusable w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[13.5px]";
+/** Zelfde stijl met een eigen breedte (w-full uit inputCls zou anders winnen). */
+export const inputW = (breedte: string) => inputCls.replace("w-full", breedte);
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (

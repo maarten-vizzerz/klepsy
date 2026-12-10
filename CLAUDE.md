@@ -46,10 +46,13 @@ De stack en projectstructuur spiegelen Futuro (`../futuro`); bij twijfel: kijk h
 - `backend/app/engines/` — pure rekenlogica: `typen.py` (dataclasses), `geld.py` (Decimal,
   `verdeel`), `kalender.py` (betaaldatum, TARGET2-werkdagen), `patroon_resolver.py`,
   `kasstroom_generator.py` (incl. AFGELEID als pas 2), `categorie.py`, `saldo.py`,
-  `verplichtingen.py` (contracttermijnen), `netting.py` (opmaken + open posten), `matching.py`.
+  `verplichtingen.py` (contracttermijnen), `netting.py` (opmaken + open posten), `matching.py`,
+  `scenario.py` (mutaties op begrotingsregels vóór de generator), `kengetallen.py`.
 - `backend/app/prognose.py` — service: DB -> engine-dataclasses -> engines -> `kasstroom_regel`.
   Drie lagen: begroting × patronen, opgemaakt (netting) door realisatie (geclassificeerde
   bankmutaties t/m peildatum), open posten en verplichtingen; die laatste twee ook als eigen stroom.
+- `backend/app/rapportage.py` — kasstroomoverzicht (jaarverslag-indeling), kengetallen per prognose,
+  vergelijking van twee prognoses, Excel-export.
 - `backend/app/realisatie.py` — bankimport wegschrijven (dedup), matching op de DB, laden van
   open posten (laatste momentopname, betaalde eruit) en contracten.
 - `backend/app/importers/` — `tabel.py` (xlsx/csv, datums, kolomaliassen), `begroting.py`
@@ -57,12 +60,12 @@ De stack en projectstructuur spiegelen Futuro (`../futuro`); bij twijfel: kijk h
   defusedxml + generieke CSV), `administratie.py` (open posten, grootboekmutaties).
 - `backend/app/inrichting.py` — onderwijs-standaardtoewijzingen op EFJ-verdichtingen (§6).
 - `backend/app/routers/` — `stamdata`, `begrotingen`, `bank`, `patronen`, `prognoses`, `realisatie`,
-  `verplichtingen`, `auth`.
+  `verplichtingen`, `scenarios` (incl. handmatige correcties), `kengetallen`, `auth`.
 - `backend/app/seed.py` — demo-organisatie; met Futuro's xlsx in `backend/seed_data/` ook een
   demobegroting + prognose. **`seed_data/` bevat klantdata en staat in .gitignore — de repo is publiek.**
 - `frontend/src/pages/` — Dashboard, Liquiditeit (matrix weken/maanden + drill-down), Prognoses,
-  Realisatie (werklijst, import, regels), OpenPosten, Verplichtingen, Begrotingen, Bank, Patronen,
-  Stamdata.
+  Realisatie (werklijst, import, regels), OpenPosten, Verplichtingen, Scenarios, Vergelijken,
+  Kengetallen, Rapport (printweergave = PDF), Begrotingen, Bank, Patronen, Stamdata.
 
 ## Ontwerpkeuzes fase 2 (niet letterlijk in ONTWERP.md)
 
@@ -73,6 +76,19 @@ De stack en projectstructuur spiegelen Futuro (`../futuro`); bij twijfel: kijk h
 - Een open post waaraan een bankmutatie is gematcht, geldt als betaald — ook als de betaling
   vóór de peildatum van de momentopname lag.
 - Matching op open posten vereist bewijs (factuurnummer of relatienaam), nooit bedrag alleen.
+
+## Ontwerpkeuzes fase 3
+
+- Scenario's grijpen in op de **begrotingsregels vóór de generator** (percentage schaalt bedragen,
+  vast bedrag = synthetische regel met herkomst SCENARIO, patroonwissel = toewijzing met
+  `extra_score`), zodat patronen en afgeleide stromen meebewegen. Realisatie blijft ongemoeid.
+- Handmatige correcties zonder scenario tellen in elke prognose, mét scenario alleen daarin.
+- Kengetallen: balanszijde volgt uit de EFJ-verdichting (1.x/2.x), niet uit het rekeningtype
+  (een rekening-courant van type ACTIVA kan onder 2.4 staan). Geprojecteerde liquiditeit houdt
+  vorderingen en kortlopende schulden op balansniveau; alleen liquide middelen bewegen.
+  Signaleringswaarden zijn parameters (`kengetal_parameter`); standaarden te verifiëren.
+- PDF = printweergave van de rapportpagina (browser: afdrukken → opslaan als PDF), geen
+  server-side PDF-bibliotheek.
 
 ## Tests
 

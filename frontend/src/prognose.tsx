@@ -14,6 +14,7 @@ export interface Prognose {
   meldingen: number;
   regels: number | null;
   weken_detail: number;
+  scenario_id: number | null;
   inhaal: boolean;
   vervallen_open_post_dagen: number;
   netting: { begroot: number; opgemaakt: Record<string, number>; vervallen: number; ingehaald: number; open_posten: number;

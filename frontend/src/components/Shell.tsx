@@ -6,6 +6,11 @@ const NAV: ({ to: string; label: string; icon: string; roles?: string[] } | { se
   { to: "/dashboard", label: "Dashboard", icon: "◧" },
   { to: "/liquiditeit", label: "Liquiditeitsbegroting", icon: "▤" },
   { to: "/prognoses", label: "Prognoses", icon: "◷" },
+  { section: "Sturing" },
+  { to: "/scenarios", label: "Scenario's", icon: "⑃" },
+  { to: "/vergelijken", label: "Vergelijken", icon: "⇆" },
+  { to: "/kengetallen", label: "Kengetallen", icon: "%" },
+  { to: "/rapport", label: "Rapportage", icon: "▧" },
   { section: "Realisatie" },
   { to: "/realisatie", label: "Bank & realisatie", icon: "⇄" },
   { to: "/open-posten", label: "Open posten", icon: "◫" },
@@ -22,9 +27,9 @@ export default function Shell() {
   const navigate = useNavigate();
 
   return (
-    <div className="flex h-full bg-plane">
+    <div className="flex h-full bg-plane print:block print:h-auto print:bg-white">
       {/* Sidebar — diepe indigo-navy */}
-      <aside className="flex w-64 shrink-0 flex-col bg-navy text-white">
+      <aside className="flex w-64 shrink-0 flex-col bg-navy text-white print:hidden">
         <div className="flex items-center gap-3 px-5 pb-5 pt-6">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/15">
             <span className="font-display text-[17px] font-bold tracking-tight">K</span>
@@ -84,8 +89,8 @@ export default function Shell() {
 
       {/* Werkruimte */}
       <PrognoseProvider>
-        <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[1600px] px-8 py-7">
+        <main className="flex-1 overflow-y-auto print:overflow-visible">
+          <div className="mx-auto max-w-[1600px] px-8 py-7 print:max-w-none print:p-0">
             <Outlet />
           </div>
         </main>
