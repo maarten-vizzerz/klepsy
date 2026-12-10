@@ -31,7 +31,7 @@ export default function Bank() {
 
   return (
     <>
-      <PageTitle title="Bankrekeningen" sub="Beginsaldo handmatig per datum (fase 1). Bankimport (CAMT.053) volgt in fase 2." />
+      <PageTitle title="Bankrekeningen" sub="Saldo handmatig, uit een bankafschrift (CAMT.053/CSV onder Bank & realisatie) of via de AFAS-koppeling." />
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           {reks.data?.length === 0 && <Empty>Nog geen bankrekeningen.</Empty>}

@@ -123,6 +123,7 @@ class ImportBron(str, enum.Enum):
     OPEN_POSTEN = "OPEN_POSTEN"
     BEGROTING = "BEGROTING"
     FUTURO = "FUTURO"
+    AFAS = "AFAS"
 
 
 # =========================================================================== #
@@ -155,6 +156,7 @@ class SaldoBron(str, enum.Enum):
 class ClassificatieBron(str, enum.Enum):
     REGEL = "REGEL"
     GROOTBOEK = "GROOTBOEK"
+    ADMINISTRATIE = "ADMINISTRATIE"   # geboekt in de administratie (koppeling); matching laat haar staan
     HANDMATIG = "HANDMATIG"
     ONBEKEND = "ONBEKEND"
 
@@ -185,3 +187,14 @@ class ScenarioMutatieSoort(str, enum.Enum):
     PERCENTAGE = "PERCENTAGE"        # % op verdichting/rekening × eenheid × periode
     BEDRAG = "BEDRAG"                # vast bedrag per periode
     PATROONWISSEL = "PATROONWISSEL"  # ander kasstroompatroon
+
+
+class KoppelingSoort(str, enum.Enum):
+    AFAS = "AFAS"
+
+
+class AfasOmgeving(str, enum.Enum):
+    """AFAS Profit-omgevingstype: bepaalt de host (rest / resttest / restaccept)."""
+    PRODUCTIE = "PRODUCTIE"
+    TEST = "TEST"
+    ACCEPT = "ACCEPT"

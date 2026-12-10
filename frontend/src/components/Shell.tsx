@@ -20,6 +20,7 @@ const NAV: ({ to: string; label: string; icon: string; roles?: string[] } | { se
   { to: "/bank", label: "Bankrekeningen", icon: "€" },
   { to: "/patronen", label: "Kasstroompatronen", icon: "◆" },
   { to: "/stamdata", label: "Stamdata", icon: "№" },
+  { to: "/koppelingen", label: "Koppelingen", icon: "⇋" },
 ];
 
 export default function Shell() {

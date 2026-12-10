@@ -19,6 +19,13 @@ class Settings(BaseSettings):
     # Uploads (onderbouwing-bijlagen) worden als bytes in de DB bewaard (lokaal, simpel).
     max_upload_mb: int = 25
 
+    # Versleuteling van koppelingsgeheimen (AFAS-token): een Fernet-sleutel (32 bytes base64).
+    # Leeg = afgeleid van secret_key (alleen voor ontwikkeling). Wijzigen = tokens opnieuw invoeren.
+    koppeling_sleutel: str = ""
+
+    # Time-out per aanroep naar externe koppelingen (seconden)
+    koppeling_timeout: float = 60.0
+
     cors_origins: list[str] = ["http://localhost:5174", "http://127.0.0.1:5174"]
 
 

@@ -38,6 +38,7 @@ from .enums import (  # noqa: F401  (her-export)
     DC,
     AccountSoort,
     AccountType,
+    AfasOmgeving,
     Bekostigingssystematiek,
     ClassificatieBron,
     DimensionKind,
@@ -47,6 +48,7 @@ from .enums import (  # noqa: F401  (her-export)
     Herkomst,
     ImportBron,
     InvestmentStatus,
+    KoppelingSoort,
     OpenPostSoort,
     OrgLevel,
     PatroonSoort,
@@ -714,6 +716,27 @@ class KengetalParameter(Base):
     code: Mapped[str] = mapped_column(String(60))
     waarde: Mapped[Decimal] = mapped_column(Numeric(18, 6))
     toelichting: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class Koppeling(Base):
+    """Koppeling met een boekhoudpakket (fase 4). Het token staat versleuteld in de database
+    (app.koppelingen.geheim) en gaat nooit terug naar de client. `instellingen` bevat de
+    connectornamen, veldtoewijzingen, bankdagboeken en doorgeefrekeningen (zie
+    app.koppelingen.afas_sync.STANDAARD_INSTELLINGEN)."""
+    __tablename__ = "koppeling"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(ForeignKey("organization.id"))
+    soort: Mapped[KoppelingSoort] = mapped_column(_enum(KoppelingSoort, "koppeling_soort"))
+    naam: Mapped[str] = mapped_column(String(200))
+    omgeving_id: Mapped[str] = mapped_column(String(20))            # AFAS: omgevingsnummer, bv. 12345
+    omgevingstype: Mapped[AfasOmgeving] = mapped_column(_enum(AfasOmgeving, "afas_omgeving"),
+                                                         default=AfasOmgeving.PRODUCTIE)
+    token_versleuteld: Mapped[str | None] = mapped_column(Text, nullable=True)
+    instellingen: Mapped[dict | None] = mapped_column(SA_JSON, nullable=True)
+    actief: Mapped[bool] = mapped_column(Boolean, default=True)
+    laatste_sync_op: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    laatste_sync_status: Mapped[dict | None] = mapped_column(SA_JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 # --------------------------------------------------------------------------- #

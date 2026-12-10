@@ -36,7 +36,15 @@ geen migratie. Futuro kan Klepsy-data met deze waarden pas lezen als het de waar
 | Enum | Nieuwe waarden | Reden |
 |---|---|---|
 | `Role` | `CONTROLLER`, `TOEZICHTHOUDER` | ONTWERP §7 (rollen) |
-| `ImportBron` | `BANK`, `GROOTBOEK`, `OPEN_POSTEN`, `BEGROTING`, `FUTURO` | ONTWERP §3.1 |
+| `ImportBron` | `BANK`, `GROOTBOEK`, `OPEN_POSTEN`, `BEGROTING`, `FUTURO`, `AFAS` | ONTWERP §3.1; `AFAS` = synchronisatie via de AFAS-koppeling (fase 4) |
+
+## Gebruik van gedeelde tabellen door de AFAS-koppeling
+
+- `balance_entry`: de koppeling schrijft de beginbalans (AFAS periode 0) als `is_beginbalans = true`,
+  `maand = 1`, en vervangt de beginbalans van dat jaar — dezelfde semantiek als de handmatige
+  balansimport. Futuro ziet deze regels dus ook.
+- `import_batch`: één batch per synchronisatie met `bron = AFAS`.
+- De tabel `koppeling` is Klepsy-eigen (niet gedeeld).
 
 ## Klepsy-eigen aanvullingen op gedeelde tabellen
 

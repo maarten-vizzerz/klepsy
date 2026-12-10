@@ -14,6 +14,7 @@ interface Regel { id: number; naam: string; prioriteit: number; actief: boolean;
 
 const BRON: Record<string, { label: string; tone: "good" | "info" | "warn" | "brand" | "neutral" }> = {
   REGEL: { label: "regel/match", tone: "info" }, GROOTBOEK: { label: "grootboek", tone: "brand" },
+  ADMINISTRATIE: { label: "administratie", tone: "brand" },
   HANDMATIG: { label: "handmatig", tone: "good" }, ONBEKEND: { label: "onbekend", tone: "warn" },
 };
 

@@ -135,9 +135,10 @@ def liquide_rekeningen(db: Session, org_id: int) -> set[int]:
 # Matching
 # --------------------------------------------------------------------------- #
 def matchen(db: Session, org_id: int, mutatie_ids: list[int] | None = None) -> dict:
-    """(Her)classificeer mutaties. Handmatige classificaties blijven altijd staan."""
+    """(Her)classificeer mutaties. Handmatige en in de administratie geboekte classificaties blijven staan."""
     q = (select(BankMutatie).join(Bankrekening).where(Bankrekening.organization_id == org_id,
-                                                      BankMutatie.classificatie_bron != ClassificatieBron.HANDMATIG))
+                                                      BankMutatie.classificatie_bron.not_in(
+                                                          [ClassificatieBron.HANDMATIG, ClassificatieBron.ADMINISTRATIE])))
     if mutatie_ids is not None:
         q = q.where(BankMutatie.id.in_(mutatie_ids))
     muts = list(db.execute(q).scalars())

@@ -9,6 +9,7 @@ import Prognoses from "./pages/Prognoses";
 import Begrotingen from "./pages/Begrotingen";
 import Bank from "./pages/Bank";
 import Patronen from "./pages/Patronen";
+import Koppelingen from "./pages/Koppelingen";
 import Stamdata from "./pages/Stamdata";
 import Realisatie from "./pages/Realisatie";
 import OpenPosten from "./pages/OpenPosten";
@@ -44,6 +45,7 @@ export default function App() {
         <Route path="/bank" element={<Bank />} />
         <Route path="/patronen" element={<Patronen />} />
         <Route path="/stamdata" element={<Stamdata />} />
+        <Route path="/koppelingen" element={<Koppelingen />} />
         <Route path="/realisatie" element={<Realisatie />} />
         <Route path="/open-posten" element={<OpenPosten />} />
         <Route path="/verplichtingen" element={<Verplichtingen />} />

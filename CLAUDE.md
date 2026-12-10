@@ -57,15 +57,18 @@ De stack en projectstructuur spiegelen Futuro (`../futuro`); bij twijfel: kijk h
   open posten (laatste momentopname, betaalde eruit) en contracten.
 - `backend/app/importers/` — `tabel.py` (xlsx/csv, datums, kolomaliassen), `begroting.py`
   (uitwisselformaat §5.1, puur), `stamdata.py` (Futuro-formaat), `bank.py` (CAMT.053 via
-  defusedxml + generieke CSV), `administratie.py` (open posten, grootboekmutaties).
+  defusedxml + generieke CSV), `administratie.py` (open posten, grootboekmutaties), `afas.py`
+  (AFAS-rijen -> canonieke kolommen via veldtoewijzing, bank uit bankdagboeken, saldi, beginbalans).
+- `backend/app/koppelingen/` — `afas_client.py` (REST GetConnectors, AfasToken, skip/take, Decimal),
+  `afas_sync.py` (synchronisatie in één transactie + CLI voor cron), `geheim.py` (Fernet, tokens in rust).
 - `backend/app/inrichting.py` — onderwijs-standaardtoewijzingen op EFJ-verdichtingen (§6).
 - `backend/app/routers/` — `stamdata`, `begrotingen`, `bank`, `patronen`, `prognoses`, `realisatie`,
-  `verplichtingen`, `scenarios` (incl. handmatige correcties), `kengetallen`, `auth`.
+  `verplichtingen`, `scenarios` (incl. handmatige correcties), `kengetallen`, `koppelingen`, `auth`.
 - `backend/app/seed.py` — demo-organisatie; met Futuro's xlsx in `backend/seed_data/` ook een
   demobegroting + prognose. **`seed_data/` bevat klantdata en staat in .gitignore — de repo is publiek.**
 - `frontend/src/pages/` — Dashboard, Liquiditeit (matrix weken/maanden + drill-down), Prognoses,
   Realisatie (werklijst, import, regels), OpenPosten, Verplichtingen, Scenarios, Vergelijken,
-  Kengetallen, Rapport (printweergave = PDF), Begrotingen, Bank, Patronen, Stamdata.
+  Kengetallen, Rapport (printweergave = PDF), Begrotingen, Bank, Patronen, Stamdata, Koppelingen.
 
 ## Ontwerpkeuzes fase 2 (niet letterlijk in ONTWERP.md)
 
@@ -90,11 +93,31 @@ De stack en projectstructuur spiegelen Futuro (`../futuro`); bij twijfel: kijk h
 - PDF = printweergave van de rapportpagina (browser: afdrukken → opslaan als PDF), geen
   server-side PDF-bibliotheek.
 
+## Ontwerpkeuzes fase 4 (koppelingen)
+
+- Eerste boekhoudpakket: **AFAS Profit**, alleen lezen via eigen GetConnectors van de klant
+  (eisen: [docs/afas-koppeling.md](docs/afas-koppeling.md)). PSD2 is uitgesteld: recente bankdata
+  komt uit de **bankdagboeken** van de administratie.
+- Een regel in een bankdagboek die niet op de bankrekening zelf staat = tegenboeking van een
+  bankmutatie (bedrag omgekeerd), meteen geclassificeerd (`ClassificatieBron.ADMINISTRATIE`, die
+  de matching niet overschrijft). Tegenboeking op een **doorgeefrekening** (te rubriceren,
+  kruisposten, debiteuren, crediteuren) -> ongeclassificeerd, de matching zoekt verder.
+  Regels op een andere liquide rekening = interne overboeking (geen kasstroom).
+- Bankmutaties: upsert op `referentie` = `afas:dagboek:jaar:boekstuk:regel`; handmatige
+  classificaties blijven. Grootboekmutaties: venster vanaf `vanaf` wordt vervangen.
+  Regels uit bankdagboeken en periode 0 gaan niet in `grootboek_mutatie`.
+- Banksaldo = beginbalans (periode 0) + mutaties van dat boekjaar; alleen als `vanaf` ≤ 1 januari.
+- Gebruik per bankrekening óf AFAS óf bankafschriften (CAMT/CSV), niet beide: anders dubbel.
+- Tokens versleuteld in rust (`KLEPSY_KOPPELING_SLEUTEL`), alleen schrijfbaar via de API, nooit
+  in de audittrail. Omgevingsnummer en connectornamen strikt gevalideerd (komen in host/pad).
+
 ## Tests
 
 - Engine- en importtests draaien zonder database.
 - `tests/test_api.py` draait de hele keten tegen database `klepsy_test` in de docker-container
   (wordt automatisch aangemaakt; overgeslagen als Postgres niet draait).
+- AFAS wordt nagebootst met `httpx.MockTransport` (`tests/test_api_afas.py`); tests maken nooit
+  verbinding met een echte AFAS-omgeving.
 
 ## Ontwikkelen
 
