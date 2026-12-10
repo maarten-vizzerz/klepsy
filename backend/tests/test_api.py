@@ -102,10 +102,11 @@ def test_fase1_keten(client):
     assert round(s["maanden"][-1]["saldo"] - s["beginsaldo"], 2) == 347000
 
     m = client.get(f"/api/prognoses/{p['id']}/matrix").json()
-    assert len(m["perioden"]) == 18 and m["perioden"][0] == "2026-12"
+    assert len(m["perioden"]) == 17 and m["perioden"][0] == "2027-01"     # dec heeft na 31-12 geen dagen
+    assert m["saldo"]["2028-05"] == round(s["maanden"][-1]["beschikbaar"], 2)
     rij = [r for r in m["rijen"] if r["nummer"] == "41101"][0]
     assert rij["waarden"]["2027-05"] < -48000          # bruto + vakantiegeld in mei
-    cel = client.get(f"/api/prognoses/{p['id']}/cel?jaar=2027&maand=5&account_id={rij['account_id']}").json()
+    cel = client.get(f"/api/prognoses/{p['id']}/cel?van=2027-05-01&tot=2027-05-31&account_id={rij['account_id']}").json()
     assert {c["patroon"] for c in cel} >= {"BRUTOLOON", "VAKANTIEGELD"}
 
     # definitief = bevroren

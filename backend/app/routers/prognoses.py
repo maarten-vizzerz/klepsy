@@ -1,6 +1,7 @@
 """Liquiditeitsprognoses: berekenen, saldoverloop (dashboard), matrix en drill-down per cel."""
 from __future__ import annotations
 
+import bisect
 from collections import defaultdict
 from datetime import date
 
@@ -28,6 +29,9 @@ class PrognoseIn(BaseModel):
     budget_version_id: int
     peildatum: date
     horizon_maanden: int = Field(default=18, ge=1, le=120)
+    weken_detail: int = Field(default=13, ge=0, le=26)
+    inhaal: bool = False
+    vervallen_open_post_dagen: int = Field(default=14, ge=0, le=365)
 
 
 def _prognose(db: Session, user: User, pid: int) -> Liquiditeitsprognose:
@@ -43,7 +47,8 @@ def _ser(p: Liquiditeitsprognose, regels: int | None = None) -> dict:
             "peildatum": p.peildatum.isoformat(), "einddatum": tot.isoformat(),
             "horizon_maanden": p.horizon_maanden, "status": p.status.value,
             "berekend_op": p.berekend_op.isoformat() if p.berekend_op else None,
-            "meldingen": len(p.meldingen or []), "regels": regels}
+            "meldingen": len(p.meldingen or []), "regels": regels, "weken_detail": p.weken_detail,
+            "inhaal": p.inhaal, "vervallen_open_post_dagen": p.vervallen_open_post_dagen, "netting": p.netting}
 
 
 def _org_filter(db: Session, user: User, org_unit_id: int | None) -> set[int] | None:
@@ -143,58 +148,74 @@ def saldo(pid: int, org_unit_id: int | None = None, user: User = Depends(current
 
 
 @router.get("/{pid}/matrix")
-def matrix(pid: int, org_unit_id: int | None = None, user: User = Depends(current_user),
+def matrix(pid: int, org_unit_id: int | None = None, weken: bool = False, user: User = Depends(current_user),
            db: Session = Depends(get_db)):
-    """Kasstromen per kasstroomcategorie × rekening × maand. De frontend groepeert verder naar
-    verdichting met `groep_pad`."""
+    """Kasstromen per kasstroomcategorie × rekening × kolom (met `weken`: eerst `weken_detail`
+    weken, dan maanden), plus het eindsaldo (direct beschikbaar) per kolom."""
     p = _prognose(db, user, pid)
     org = user.organization_id
-    q = (select(KasstroomRegel.kasstroomcategorie_id, KasstroomRegel.account_id,
-                func.extract("year", KasstroomRegel.datum), func.extract("month", KasstroomRegel.datum),
-                func.sum(KasstroomRegel.bedrag))
-         .where(KasstroomRegel.prognose_id == pid)
-         .group_by(KasstroomRegel.kasstroomcategorie_id, KasstroomRegel.account_id,
-                   func.extract("year", KasstroomRegel.datum), func.extract("month", KasstroomRegel.datum)))
+    kols = prognose.kolommen(p, p.weken_detail if weken else 0)
     filt = _org_filter(db, user, org_unit_id)
+    q = (select(KasstroomRegel.kasstroomcategorie_id, KasstroomRegel.account_id, KasstroomRegel.herkomst,
+                KasstroomRegel.datum, func.sum(KasstroomRegel.bedrag))
+         .where(KasstroomRegel.prognose_id == pid)
+         .group_by(KasstroomRegel.kasstroomcategorie_id, KasstroomRegel.account_id, KasstroomRegel.herkomst,
+                   KasstroomRegel.datum))
     if filt is not None:
         q = q.where(KasstroomRegel.org_unit_id.in_(filt))
-    cellen: dict[tuple, dict[str, float]] = defaultdict(dict)
-    for cat, acc, j, m, som in db.execute(q):
-        cellen[(cat, acc)][f"{int(j)}-{int(m):02d}"] = d(som)
-    van, tot = prognose.venster(p)
-    perioden, per = [], (van.year, van.month)
-    for _ in range(p.horizon_maanden):
-        perioden.append(f"{per[0]}-{per[1]:02d}")
-        per = prognose.plus_maanden(per, 1)
+    eindes = [k["tot"] for k in kols]
+
+    def kolom_van(dt):
+        i = bisect.bisect_left(eindes, dt)
+        return kols[i]["key"] if i < len(kols) and dt >= kols[i]["van"] else None
+
+    cellen: dict[tuple, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for cat, acc, herk, dt, som in db.execute(q):
+        k = kolom_van(dt)
+        if k:
+            cellen[(cat, acc, herk.value if acc is None else None)][k] += d(som)
     gpad = prognose.groep_paden(db, org)
     accounts = {a.id: a for a in db.execute(select(Account).where(Account.organization_id == org)).scalars()}
     groepen = {g.id: g for g in db.execute(select(AccountGroup).where(AccountGroup.organization_id == org)).scalars()}
+    zonder = {"OPEN_POST": "Open posten (zonder grootboekrekening)", "VERPLICHTING": "Verplichtingen",
+              "HANDMATIG": "Handmatige correcties"}
     rijen = []
-    for (cat, acc), waarden in cellen.items():
+    for (cat, acc, herk), waarden in cellen.items():
         a = accounts.get(acc)
         pad = gpad.get(a.group_id, ()) if a and a.group_id else ()
         rijen.append({"categorie_id": cat, "account_id": acc,
-                      "rekening": f"{a.nummer} {a.omschrijving}" if a else "(geen rekening)",
-                      "nummer": a.nummer if a else "",
+                      "rekening": f"{a.nummer} {a.omschrijving}" if a else zonder.get(herk, "(geen rekening)"),
+                      "nummer": a.nummer if a else "~",
                       "groep_pad": [{"id": g, "code": groepen[g].efj_code or groepen[g].code, "naam": groepen[g].naam}
                                     for g in pad if g in groepen],
-                      "waarden": waarden})
+                      "waarden": dict(waarden)})
     rijen.sort(key=lambda r: r["nummer"])
-    return {"perioden": perioden, "rijen": rijen}
+    # eindsaldo per kolom uit de dagreeks van de saldo-engine
+    v = prognose.saldoverloop(db, p, filt)
+    dagen = v.dagen
+    saldo_kol, i, laatste = {}, 0, v.begin_beschikbaar
+    for k in kols:
+        while i < len(dagen) and dagen[i][0] <= k["tot"]:
+            laatste = dagen[i][1]
+            i += 1
+        saldo_kol[k["key"]] = d(laatste)
+    return {"kolommen": [{"key": k["key"], "label": k["label"], "type": k["type"], "van": k["van"].isoformat(),
+                          "tot": k["tot"].isoformat()} for k in kols],
+            "perioden": [k["key"] for k in kols], "rijen": rijen, "saldo": saldo_kol}
 
 
 @router.get("/{pid}/cel")
-def cel(pid: int, jaar: int, maand: int = Query(ge=1, le=12), account_id: int | None = None,
-        categorie_id: int | None = None, org_unit_id: int | None = None,
+def cel(pid: int, van: date, tot: date, account_id: int | None = None, categorie_id: int | None = None,
+        herkomst: str | None = None, org_unit_id: int | None = None,
         user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Drill-down: de afzonderlijke kasstroomregels achter een cel, met herkomst."""
+    """Drill-down: de afzonderlijke kasstroomregels achter een cel (datumbereik), met herkomst."""
     p = _prognose(db, user, pid)
-    van = date(jaar, maand, 1)
-    tot = prognose.maandeinde((jaar, maand))
     q = select(KasstroomRegel).where(KasstroomRegel.prognose_id == pid, KasstroomRegel.datum >= van,
                                      KasstroomRegel.datum <= tot)
     if account_id is not None:
         q = q.where(KasstroomRegel.account_id == account_id)
+    elif herkomst:
+        q = q.where(KasstroomRegel.account_id.is_(None), KasstroomRegel.herkomst == herkomst)
     if categorie_id is not None:
         q = q.where(KasstroomRegel.kasstroomcategorie_id == categorie_id)
     filt = _org_filter(db, user, org_unit_id)

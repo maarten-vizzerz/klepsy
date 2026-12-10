@@ -721,6 +721,10 @@ class Liquiditeitsprognose(Base):
                                                    default=PrognoseStatus.CONCEPT)
     berekend_op: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     meldingen: Mapped[list | None] = mapped_column(SA_JSON, nullable=True)   # signalering bij de berekening
+    # netting (ONTWERP §4.3)
+    inhaal: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # verstreken begroting doorschuiven
+    vervallen_open_post_dagen: Mapped[int] = mapped_column(Integer, default=14, server_default="14")
+    netting: Mapped[dict | None] = mapped_column(SA_JSON, nullable=True)    # samenvatting laatste berekening
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

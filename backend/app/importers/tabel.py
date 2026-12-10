@@ -69,6 +69,37 @@ def _csv(data: bytes) -> list[list]:
     try:
         dialect = csv.Sniffer().sniff(tekst[:4096], delimiters=";,\t")
     except csv.Error:
-        dialect = csv.excel
-        dialect.delimiter = ";"
+        class _Puntkomma(csv.excel):   # niet csv.excel zelf aanpassen (globale klasse)
+            delimiter = ";"
+        dialect = _Puntkomma
     return [list(r) for r in csv.reader(io.StringIO(tekst), dialect)]
+
+
+def datum(v):
+    """Datum uit Excel (date/datetime) of tekst: 2026-12-31, 31-12-2026, 31/12/2026, 31.12.2026, 20261231."""
+    import re
+    from datetime import date, datetime
+    if v is None or v == "":
+        return None
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    s = str(v).strip()
+    for patroon, volgorde in ((r"(\d{4})-(\d{1,2})-(\d{1,2})", "jmd"), (r"(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})", "dmj"),
+                              (r"(\d{4})(\d{2})(\d{2})", "jmd")):
+        m = re.fullmatch(patroon, s[:10] if volgorde == "jmd" and "-" in s else s)
+        if m:
+            a, b, c = (int(x) for x in m.groups())
+            j, mnd, d = (a, b, c) if volgorde == "jmd" else (c, b, a)
+            return date(j, mnd, d)
+    raise ValueError(f"geen geldige datum: {s}")
+
+
+def kolom(w: dict, *namen):
+    """Eerste niet-lege waarde onder een van de (alias)kolomnamen."""
+    for n in namen:
+        v = w.get(n)
+        if v not in (None, ""):
+            return v
+    return None

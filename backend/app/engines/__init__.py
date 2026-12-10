@@ -1,2 +1,4 @@
 """Reken-engines: pure, deterministische functies op dataclasses (geen DB-toegang)."""
-from . import categorie, geld, kalender, kasstroom_generator, patroon_resolver, saldo, typen  # noqa: F401
+from . import (  # noqa: F401
+    categorie, geld, kalender, kasstroom_generator, matching, netting, patroon_resolver, saldo, typen, verplichtingen,
+)

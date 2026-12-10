@@ -14,10 +14,12 @@ from .engines import saldo as saldo_engine
 from .engines.categorie import CategorieToewijzing, Rekening, categorie_per_rekening
 from .engines.kalender import maandeinde, plus_maanden
 from .engines.kasstroom_generator import Resultaat, genereer
+from .engines.netting import OPEN_POST, REALISATIE, VERPLICHTING, Opmaker, net, open_post_kasstromen
+from .engines.verplichtingen import contract_kasstromen
 from .engines.typen import Investering, Lijn, Melding, Patroon, Toewijzing
 from .enums import Herkomst, PrognoseStatus
 from .models import (
-    Account, AccountGroup, Bankrekening, BankSaldo, BudgetAmount, BudgetLine, BudgetLineKenmerk,
+    Account, AccountGroup, Bankrekening, BankMutatie, BankSaldo, BudgetAmount, BudgetLine, BudgetLineKenmerk,
     BudgetVersion, Investment, InvestmentCategory, Kasstroomcategorie, KasstroomcategorieToewijzing,
     Kasstroompatroon, KasstroomRegel, Liquiditeitsprognose, OrgUnit, PatroonToewijzing,
 )
@@ -175,25 +177,57 @@ def _melding_dict(m: Melding) -> dict:
     return d
 
 
+def realisatie_opmakers(db: Session, org_id: int, tot: date) -> list[Opmaker]:
+    """Geclassificeerde bankmutaties t/m `tot` als opmakers (cash-realisatie)."""
+    rows = db.execute(select(BankMutatie.boekdatum, BankMutatie.bedrag, BankMutatie.account_id, BankMutatie.org_unit_id,
+                             BankMutatie.kostendrager_value_id, BankMutatie.subsidie_value_id)
+                      .join(Bankrekening).where(Bankrekening.organization_id == org_id, BankMutatie.boekdatum <= tot,
+                                                BankMutatie.account_id.is_not(None))).all()
+    return [Opmaker(d, Decimal(b), REALISATIE, a, o, kd, sub) for d, b, a, o, kd, sub in rows]
+
+
 def bereken(db: Session, p: Liquiditeitsprognose) -> dict:
-    """(Her)bereken een CONCEPT-prognose: oude regels weg, nieuwe kasstroomregels erin."""
+    """(Her)bereken een CONCEPT-prognose in drie lagen (ONTWERP §1.2):
+    verwacht (begroting × patronen) wordt opgemaakt door realisatie (bankmutaties t/m de
+    peildatum), open posten en verplichtingen; die laatste twee zijn ook zelf kasstromen."""
+    from .realisatie import contracten, open_post_dc, open_posten
+
     if p.status == PrognoseStatus.DEFINITIEF:
         raise ValueError("Een definitieve prognose is bevroren en kan niet opnieuw worden berekend")
     org_id = p.organization_id
+    van, tot = venster(p)
     res = genereer_voor_versie(db, org_id, p.budget_version_id)
+
+    # vastliggend: open posten (momentopname op/vóór peildatum) en verplichtingen
+    op_stromen = open_post_kasstromen([open_post_dc(x) for x in open_posten(db, org_id, p.peildatum)], p.peildatum,
+                                      vervallen_dagen=p.vervallen_open_post_dagen)
+    vp_stromen, vervangend = [], []
+    for v, c in contracten(db, org_id):
+        for k in contract_kasstromen(c, tot):
+            if k.datum > p.peildatum:
+                vp_stromen.append(k)
+                if c.vervangt_begroting:
+                    vervangend.append(k)
+
+    opmakers = realisatie_opmakers(db, org_id, p.peildatum)
+    opmakers += [Opmaker(k.datum, k.bedrag, OPEN_POST, k.account_id, k.org_unit_id, k.kostendrager_value_id,
+                         k.subsidie_value_id) for k in op_stromen]
+    opmakers += [Opmaker(k.datum, k.bedrag, VERPLICHTING, k.account_id, k.org_unit_id, k.kostendrager_value_id,
+                         k.subsidie_value_id) for k in vervangend]
+    netto = net(res.kasstromen, opmakers, p.peildatum, inhaal=p.inhaal)
+    alle = netto.kasstromen + op_stromen + vp_stromen
+
     cat, cat_meld = categorie_map(db, org_id)
     inv_cat = db.execute(select(Kasstroomcategorie.id).where(Kasstroomcategorie.organization_id == org_id,
                                                              Kasstroomcategorie.code == "INVESTERINGEN")).scalar()
     opad = org_paden(db, org_id)
     banken = list(db.execute(select(Bankrekening).where(Bankrekening.organization_id == org_id)
                              .order_by(Bankrekening.sort_order, Bankrekening.id)).scalars())
-    van, tot = venster(p)
 
     db.execute(delete(KasstroomRegel).where(KasstroomRegel.prognose_id == p.id))
-    n = 0
-    buiten = 0
     regels = []
-    for k in res.kasstromen:
+    buiten = 0
+    for k in alle:
         if not (van < k.datum <= tot):
             buiten += 1
             continue
@@ -205,13 +239,16 @@ def bereken(db: Session, p: Liquiditeitsprognose) -> dict:
             subsidie_value_id=k.subsidie_value_id, kasstroomcategorie_id=categorie, bedrag=k.bedrag,
             herkomst=k.herkomst, herkomst_id=k.herkomst_id, patroon_id=k.patroon_id, toewijzing_id=k.toewijzing_id,
             periode_jaar=k.periode[0] if k.periode else None, periode_maand=k.periode[1] if k.periode else None))
-        n += 1
     if regels:
         db.execute(KasstroomRegel.__table__.insert(), regels)
     p.meldingen = [_melding_dict(m) for m in res.meldingen + cat_meld]
+    p.netting = {"begroot": float(netto.begroot), "opgemaakt": {k: float(v) for k, v in netto.opgemaakt.items()},
+                 "vervallen": float(netto.vervallen), "ingehaald": float(netto.ingehaald),
+                 "open_posten": len(op_stromen), "open_posten_bedrag": float(sum((k.bedrag for k in op_stromen), Decimal(0))),
+                 "verplichtingstermijnen": len(vp_stromen), "realisatie_mutaties": sum(1 for o in opmakers if o.soort == REALISATIE)}
     p.berekend_op = datetime.now(timezone.utc)
     db.flush()
-    return {"regels": n, "buiten_venster": buiten, "meldingen": len(p.meldingen)}
+    return {"regels": len(regels), "buiten_venster": buiten, "meldingen": len(p.meldingen), "netting": p.netting}
 
 
 def saldoverloop(db: Session, p: Liquiditeitsprognose, org_units: set[int] | None = None) -> saldo_engine.Saldoverloop:
@@ -235,3 +272,26 @@ def saldoverloop(db: Session, p: Liquiditeitsprognose, org_units: set[int] | Non
 
 def versie_jaren(v: BudgetVersion) -> range:
     return range(v.basisjaar, v.basisjaar + v.horizon_jaren)
+
+
+def kolommen(p: Liquiditeitsprognose, weken: int = 0) -> list[dict]:
+    """Kolommen van de matrix: eerst `weken` weken (ma–zo, de eerste vanaf de dag na de peildatum),
+    daarna kalendermaanden (de eerste eventueel deels) tot het einde van de horizon."""
+    from datetime import timedelta
+    van, tot = venster(p)
+    uit: list[dict] = []
+    d = van + timedelta(days=1)
+    for _ in range(weken):
+        if d > tot:
+            break
+        eind = min(d + timedelta(days=6 - d.weekday()), tot)
+        jaar, wk, _ = d.isocalendar()
+        uit.append({"key": f"W{jaar}-{wk:02d}", "label": f"wk {wk}", "type": "week", "van": d, "tot": eind})
+        d = eind + timedelta(days=1)
+    while d <= tot:
+        eind = min(maandeinde((d.year, d.month)), tot)
+        uit.append({"key": f"{d.year}-{d.month:02d}", "label": None, "type": "maand", "van": d, "tot": eind})
+        d = eind + timedelta(days=1)
+    if not uit:   # horizon zonder dagen na de peildatum: toon de peildatummaand
+        uit.append({"key": f"{van.year}-{van.month:02d}", "label": None, "type": "maand", "van": van, "tot": tot})
+    return uit

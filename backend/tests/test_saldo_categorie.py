@@ -64,3 +64,17 @@ def test_paden_uit_ouders():
     assert p[100] == (1, 10, 100) and p[20] == (1, 20) and p[1] == (1,)
     assert set(p[7]) == {7, 8}            # kring: eindigt zonder oneindige lus
     assert p[5] == (5,)                   # ontbrekende ouder
+
+
+def test_kolommen_weken_dan_maanden():
+    from types import SimpleNamespace
+    from app.prognose import kolommen
+    p = SimpleNamespace(peildatum=date(2026, 12, 31), horizon_maanden=4)   # tot 31-03-2027
+    k = kolommen(p, weken=3)
+    # vr 1-1 t/m zo 3-1, ma 4-1 t/m zo 10-1, ma 11-1 t/m zo 17-1, dan rest jan, feb, mrt
+    assert [(c["van"], c["tot"]) for c in k[:3]] == [(date(2027, 1, 1), date(2027, 1, 3)),
+                                                     (date(2027, 1, 4), date(2027, 1, 10)),
+                                                     (date(2027, 1, 11), date(2027, 1, 17))]
+    assert [(c["key"], c["van"]) for c in k[3:]] == [("2027-01", date(2027, 1, 18)), ("2027-02", date(2027, 2, 1)),
+                                                     ("2027-03", date(2027, 3, 1))]
+    assert len(kolommen(p, 0)) == 3          # december heeft na de peildatum geen dagen meer

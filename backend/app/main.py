@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
-from .routers import auth, bank, begrotingen, patronen, prognoses, stamdata
+from .routers import auth, bank, begrotingen, patronen, prognoses, realisatie, stamdata, verplichtingen
 
 app = FastAPI(title="Klepsy — liquiditeitsbegroting", version="0.1.0")
 
@@ -19,7 +19,7 @@ app.add_middleware(
     allow_methods=["*"], allow_headers=["*"],
 )
 
-for r in (auth, stamdata, begrotingen, bank, patronen, prognoses):
+for r in (auth, stamdata, begrotingen, bank, patronen, prognoses, realisatie, verplichtingen):
     app.include_router(r.router)
 
 
