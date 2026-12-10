@@ -10,11 +10,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from .. import audit, prognose
+from .. import audit, prognose, rapportage
 from ..database import get_db
 from ..enums import PrognoseStatus, Role
 from ..models import (
-    Account, AccountGroup, BudgetVersion, Kasstroompatroon, KasstroomRegel,
+    Account, AccountGroup, BudgetVersion, Kasstroompatroon, KasstroomRegel, Scenario,
     Liquiditeitsprognose, OrgUnit, User,
 )
 from ..security import accessible_org_ids, current_user
@@ -32,6 +32,7 @@ class PrognoseIn(BaseModel):
     weken_detail: int = Field(default=13, ge=0, le=26)
     inhaal: bool = False
     vervallen_open_post_dagen: int = Field(default=14, ge=0, le=365)
+    scenario_id: int | None = None
 
 
 def _prognose(db: Session, user: User, pid: int) -> Liquiditeitsprognose:
@@ -48,7 +49,8 @@ def _ser(p: Liquiditeitsprognose, regels: int | None = None) -> dict:
             "horizon_maanden": p.horizon_maanden, "status": p.status.value,
             "berekend_op": p.berekend_op.isoformat() if p.berekend_op else None,
             "meldingen": len(p.meldingen or []), "regels": regels, "weken_detail": p.weken_detail,
-            "inhaal": p.inhaal, "vervallen_open_post_dagen": p.vervallen_open_post_dagen, "netting": p.netting}
+            "inhaal": p.inhaal, "vervallen_open_post_dagen": p.vervallen_open_post_dagen, "netting": p.netting,
+            "scenario_id": p.scenario_id}
 
 
 def _org_filter(db: Session, user: User, org_unit_id: int | None) -> set[int] | None:
@@ -72,6 +74,8 @@ def lijst(user: User = Depends(current_user), db: Session = Depends(get_db)):
 @router.post("")
 def maak(body: PrognoseIn, user: User = Depends(INRICHTEN), db: Session = Depends(get_db)):
     eigen(db.get(BudgetVersion, body.budget_version_id), user, "Begrotingsversie niet gevonden")
+    if body.scenario_id is not None:
+        eigen(db.get(Scenario, body.scenario_id), user, "Scenario niet gevonden")
     p = Liquiditeitsprognose(organization_id=user.organization_id, created_by_id=user.id, **body.model_dump())
     db.add(p)
     db.flush()
@@ -114,6 +118,38 @@ def verwijder(pid: int, user: User = Depends(INRICHTEN), db: Session = Depends(g
     audit.log(db, user, "prognose.delete", "liquiditeitsprognose", pid, {"naam": p.naam})
     db.commit()
     return {"ok": True}
+
+
+@router.get("/vergelijk")
+def vergelijk(a: int, b: int, org_unit_id: int | None = None, user: User = Depends(current_user),
+              db: Session = Depends(get_db)):
+    """Afwijkingsanalyse B t.o.v. A (bv. scenario naast basis, of twee snapshots)."""
+    pa, pb = _prognose(db, user, a), _prognose(db, user, b)
+    return {"a": _ser(pa), "b": _ser(pb), **rapportage.vergelijk(db, pa, pb, _org_filter(db, user, org_unit_id))}
+
+
+@router.get("/{pid}/overzicht")
+def overzicht(pid: int, per: str = Query("jaar", pattern="^(jaar|maand)$"), org_unit_id: int | None = None,
+              user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Kasstroomoverzicht in jaarverslag-indeling (directe methode)."""
+    p = _prognose(db, user, pid)
+    return {"prognose": _ser(p), **rapportage.overzicht(db, p, per, _org_filter(db, user, org_unit_id))}
+
+
+@router.get("/{pid}/kengetallen")
+def kengetallen(pid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return rapportage.kengetallen_voor(db, _prognose(db, user, pid))
+
+
+@router.get("/{pid}/export.xlsx")
+def export(pid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from fastapi.responses import Response
+    p = _prognose(db, user, pid)
+    naam = "".join(ch if ch.isalnum() else "_" for ch in p.naam)[:60]
+    audit.log(db, user, "prognose.export", "liquiditeitsprognose", pid, {"formaat": "xlsx"})
+    db.commit()
+    return Response(rapportage.excel(db, p), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{naam}.xlsx"'})
 
 
 @router.get("/{pid}/meldingen")

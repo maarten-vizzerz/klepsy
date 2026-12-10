@@ -7,19 +7,20 @@ from dataclasses import asdict
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from .engines import saldo as saldo_engine
+from .engines import scenario as scenario_engine
 from .engines.categorie import CategorieToewijzing, Rekening, categorie_per_rekening
 from .engines.kalender import maandeinde, plus_maanden
 from .engines.kasstroom_generator import Resultaat, genereer
 from .engines.netting import OPEN_POST, REALISATIE, VERPLICHTING, Opmaker, net, open_post_kasstromen
 from .engines.verplichtingen import contract_kasstromen
-from .engines.typen import Investering, Lijn, Melding, Patroon, Toewijzing
+from .engines.typen import Investering, Kasstroom, Lijn, Melding, Patroon, Toewijzing
 from .enums import Herkomst, PrognoseStatus
 from .models import (
-    Account, AccountGroup, Bankrekening, BankMutatie, BankSaldo, BudgetAmount, BudgetLine, BudgetLineKenmerk,
+    Account, AccountGroup, Bankrekening, BankMutatie, BankSaldo, HandmatigeCorrectie, ScenarioMutatie, BudgetAmount, BudgetLine, BudgetLineKenmerk,
     BudgetVersion, Investment, InvestmentCategory, Kasstroomcategorie, KasstroomcategorieToewijzing,
     Kasstroompatroon, KasstroomRegel, Liquiditeitsprognose, OrgUnit, PatroonToewijzing,
 )
@@ -186,6 +187,35 @@ def realisatie_opmakers(db: Session, org_id: int, tot: date) -> list[Opmaker]:
     return [Opmaker(d, Decimal(b), REALISATIE, a, o, kd, sub) for d, b, a, o, kd, sub in rows]
 
 
+def laad_scenario_mutaties(db: Session, scenario_id: int) -> list[scenario_engine.Mutatie]:
+    rows = db.execute(select(ScenarioMutatie).where(ScenarioMutatie.scenario_id == scenario_id)).scalars()
+    return [scenario_engine.Mutatie(m.id, m.soort, m.account_id, m.account_group_id, m.org_unit_id,
+                                    (m.vanaf_jaar, m.vanaf_maand or 1) if m.vanaf_jaar else None,
+                                    (m.tot_jaar, m.tot_maand or 12) if m.tot_jaar else None,
+                                    Decimal(m.percentage) if m.percentage is not None else None,
+                                    Decimal(m.bedrag) if m.bedrag is not None else None, m.patroon_id) for m in rows]
+
+
+def rekening_info(db: Session, org_id: int) -> dict[int, scenario_engine.RekeningInfo]:
+    gpad = groep_paden(db, org_id)
+    return {a.id: scenario_engine.RekeningInfo(a.schema_id, a.type, gpad.get(a.group_id, ()) if a.group_id else ())
+            for a in db.execute(select(Account).where(Account.organization_id == org_id)).scalars()}
+
+
+def wortel_org(db: Session, org_id: int) -> int | None:
+    return db.execute(select(OrgUnit.id).where(OrgUnit.organization_id == org_id, OrgUnit.parent_id.is_(None))
+                      .order_by(OrgUnit.id)).scalars().first()
+
+
+def correctie_stromen(db: Session, org_id: int, scenario_id: int | None) -> list[Kasstroom]:
+    """Handmatige correcties: die zonder scenario gelden altijd, scenariocorrecties alleen in dat scenario."""
+    q = select(HandmatigeCorrectie).where(HandmatigeCorrectie.organization_id == org_id)
+    q = q.where(or_(HandmatigeCorrectie.scenario_id.is_(None), HandmatigeCorrectie.scenario_id == scenario_id)) \
+        if scenario_id else q.where(HandmatigeCorrectie.scenario_id.is_(None))
+    return [Kasstroom(c.datum, Decimal(c.bedrag), Herkomst.HANDMATIG, c.id, c.account_id, c.org_unit_id,
+                      detail=c.omschrijving[:60]) for c in db.execute(q).scalars()]
+
+
 def bereken(db: Session, p: Liquiditeitsprognose) -> dict:
     """(Her)bereken een CONCEPT-prognose in drie lagen (ONTWERP §1.2):
     verwacht (begroting × patronen) wordt opgemaakt door realisatie (bankmutaties t/m de
@@ -196,7 +226,19 @@ def bereken(db: Session, p: Liquiditeitsprognose) -> dict:
         raise ValueError("Een definitieve prognose is bevroren en kan niet opnieuw worden berekend")
     org_id = p.organization_id
     van, tot = venster(p)
-    res = genereer_voor_versie(db, org_id, p.budget_version_id)
+    lijnen = laad_lijnen(db, org_id, p.budget_version_id)
+    toewijzingen = laad_toewijzingen(db, org_id)
+    synthetisch: dict[int, int] = {}
+    if p.scenario_id:
+        lijnen, extra, synthetisch = scenario_engine.pas_toe(
+            lijnen, laad_scenario_mutaties(db, p.scenario_id), rekening_info(db, org_id),
+            {g.id: g.schema_id for g in db.execute(select(AccountGroup).where(AccountGroup.organization_id == org_id)).scalars()},
+            org_paden(db, org_id), wortel_org(db, org_id), ((van.year, van.month), (tot.year, tot.month)))
+        toewijzingen += extra
+    res = genereer(lijnen, toewijzingen, laad_patronen(db, org_id),
+                   investeringen=laad_investeringen(db, org_id, p.budget_version_id),
+                   niet_kas_account_ids=niet_kas_rekeningen(db, org_id))
+    res.kasstromen = scenario_engine.markeer_scenario(res.kasstromen, synthetisch)
 
     # vastliggend: open posten (momentopname op/vóór peildatum) en verplichtingen
     op_stromen = open_post_kasstromen([open_post_dc(x) for x in open_posten(db, org_id, p.peildatum)], p.peildatum,
@@ -215,7 +257,7 @@ def bereken(db: Session, p: Liquiditeitsprognose) -> dict:
     opmakers += [Opmaker(k.datum, k.bedrag, VERPLICHTING, k.account_id, k.org_unit_id, k.kostendrager_value_id,
                          k.subsidie_value_id) for k in vervangend]
     netto = net(res.kasstromen, opmakers, p.peildatum, inhaal=p.inhaal, org_paden=org_paden(db, org_id))
-    alle = netto.kasstromen + op_stromen + vp_stromen
+    alle = netto.kasstromen + op_stromen + vp_stromen + correctie_stromen(db, org_id, p.scenario_id)
 
     cat, cat_meld = categorie_map(db, org_id)
     inv_cat = db.execute(select(Kasstroomcategorie.id).where(Kasstroomcategorie.organization_id == org_id,

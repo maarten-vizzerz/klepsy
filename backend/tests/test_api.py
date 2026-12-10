@@ -27,6 +27,13 @@ def efj_xlsx() -> bytes:
     ws.append(rij("43401", "Gas", "Kosten", "4.3", "Huisvestingslasten", "4.3.4", "Energie en water"))
     ws.append(rij("43201", "Dotatie onderhoudsvoorziening", "Kosten", "4.3", "Huisvestingslasten", "4.3.3", "Onderhoud"))
     ws.append(rij("44101", "Administratie", "Kosten", "4.4", "Overige lasten", "4.4.1", "Administratie"))
+    inv = rij("02101", "Gebouwen", "Activa", "1.2", "Materiële vaste activa", "1.2.1", "Gebouwen en terreinen")
+    inv[3] = "Investeringen"
+    ws.append(inv)
+    ws.append(rij("02102", "Afschrijving gebouwen", "Activa", "1.2", "Materiële vaste activa", "1.2.1", "Gebouwen en terreinen"))
+    ws.append(rij("15001", "Debiteuren", "Activa", "1.5", "Vorderingen"))
+    ws.append(rij("21001", "Algemene reserve", "Passiva", "2.1", "Eigen vermogen"))
+    ws.append(rij("24001", "Crediteuren", "Passiva", "2.4", "Kortlopende schulden"))
     buf = io.BytesIO(); wb.save(buf)
     return buf.getvalue()
 
@@ -58,7 +65,7 @@ def test_fase1_keten(client):
     login(client)
     r = client.post("/api/stamdata/rekeningschema", files={"file": ("efj.xlsx", efj_xlsx())})
     assert r.status_code == 200, r.text
-    assert r.json()["rekeningen"] == 6 and r.json()["standaardinrichting"]["patroontoewijzingen"] > 0
+    assert r.json()["rekeningen"] == 11 and r.json()["standaardinrichting"]["patroontoewijzingen"] > 0
     r = client.post("/api/stamdata/organisatie", files={"file": ("org.xlsx", org_xlsx())})
     assert r.status_code == 200, r.text
     units = {u["code"]: u for u in client.get("/api/org-units").json()}

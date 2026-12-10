@@ -75,7 +75,7 @@ def score(t: Toewijzing, lijn: Lijn) -> int | None:
     """Specificiteitsscore van toewijzing `t` voor regel `lijn` (zonder tijdscheck); None = past niet."""
     if t.schema_id != lijn.schema_id:
         return None
-    s = 0
+    s = t.extra_score
     if t.account_id is not None:
         if t.account_id != lijn.account_id:
             return None

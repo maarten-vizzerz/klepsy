@@ -704,6 +704,18 @@ class HandmatigeCorrectie(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class KengetalParameter(Base):
+    """Instelbare parameter voor kengetallen en signaleringswaarden (ONTWERP §6: als parameters,
+    niet hardcoded). Ontbreekt een rij, dan geldt de standaard uit app/engines/kengetallen.py."""
+    __tablename__ = "kengetal_parameter"
+    __table_args__ = (UniqueConstraint("organization_id", "code", name="uq_kengetal_parameter"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(ForeignKey("organization.id"))
+    code: Mapped[str] = mapped_column(String(60))
+    waarde: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    toelichting: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
 # --------------------------------------------------------------------------- #
 # Prognose (uitkomst)
 # --------------------------------------------------------------------------- #

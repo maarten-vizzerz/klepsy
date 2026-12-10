@@ -227,6 +227,7 @@ class Toewijzing:
     vanaf: Periode | None = None
     tot: Periode | None = None
     overrides: Mapping[str, Any] | None = None
+    extra_score: int = 0            # voorrang, bv. +100000 voor een patroonwissel uit een scenario
 
     def __post_init__(self):
         if (self.account_id is None) == (self.account_group_id is None):

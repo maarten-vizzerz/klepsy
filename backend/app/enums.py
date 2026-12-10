@@ -178,6 +178,7 @@ class Herkomst(str, enum.Enum):
     INVESTERING = "INVESTERING"
     AFGELEID = "AFGELEID"
     HANDMATIG = "HANDMATIG"
+    SCENARIO = "SCENARIO"          # vast bedrag uit een scenariomutatie
 
 
 class ScenarioMutatieSoort(str, enum.Enum):
