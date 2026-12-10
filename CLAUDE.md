@@ -45,17 +45,34 @@ De stack en projectstructuur spiegelen Futuro (`../futuro`); bij twijfel: kijk h
 - `backend/app/enums.py` — alle enums (gedeeld + nieuw).
 - `backend/app/engines/` — pure rekenlogica: `typen.py` (dataclasses), `geld.py` (Decimal,
   `verdeel`), `kalender.py` (betaaldatum, TARGET2-werkdagen), `patroon_resolver.py`,
-  `kasstroom_generator.py` (incl. AFGELEID als pas 2), `categorie.py`, `saldo.py`.
-  Nog te bouwen (fase 2): `netting.py`, `matching.py`.
+  `kasstroom_generator.py` (incl. AFGELEID als pas 2), `categorie.py`, `saldo.py`,
+  `verplichtingen.py` (contracttermijnen), `netting.py` (opmaken + open posten), `matching.py`.
 - `backend/app/prognose.py` — service: DB -> engine-dataclasses -> engines -> `kasstroom_regel`.
-- `backend/app/importers/` — `tabel.py` (xlsx/csv), `begroting.py` (uitwisselformaat §5.1, puur),
-  `stamdata.py` (org-boom en rekeningschema in Futuro-formaat).
+  Drie lagen: begroting × patronen, opgemaakt (netting) door realisatie (geclassificeerde
+  bankmutaties t/m peildatum), open posten en verplichtingen; die laatste twee ook als eigen stroom.
+- `backend/app/realisatie.py` — bankimport wegschrijven (dedup), matching op de DB, laden van
+  open posten (laatste momentopname, betaalde eruit) en contracten.
+- `backend/app/importers/` — `tabel.py` (xlsx/csv, datums, kolomaliassen), `begroting.py`
+  (uitwisselformaat §5.1, puur), `stamdata.py` (Futuro-formaat), `bank.py` (CAMT.053 via
+  defusedxml + generieke CSV), `administratie.py` (open posten, grootboekmutaties).
 - `backend/app/inrichting.py` — onderwijs-standaardtoewijzingen op EFJ-verdichtingen (§6).
-- `backend/app/routers/` — `stamdata`, `begrotingen`, `bank`, `patronen`, `prognoses`, `auth`.
+- `backend/app/routers/` — `stamdata`, `begrotingen`, `bank`, `patronen`, `prognoses`, `realisatie`,
+  `verplichtingen`, `auth`.
 - `backend/app/seed.py` — demo-organisatie; met Futuro's xlsx in `backend/seed_data/` ook een
   demobegroting + prognose. **`seed_data/` bevat klantdata en staat in .gitignore — de repo is publiek.**
-- `frontend/src/pages/` — Dashboard, Liquiditeit (matrix + drill-down), Prognoses, Begrotingen,
-  Bank, Patronen, Stamdata.
+- `frontend/src/pages/` — Dashboard, Liquiditeit (matrix weken/maanden + drill-down), Prognoses,
+  Realisatie (werklijst, import, regels), OpenPosten, Verplichtingen, Begrotingen, Bank, Patronen,
+  Stamdata.
+
+## Ontwerpkeuzes fase 2 (niet letterlijk in ONTWERP.md)
+
+- Netting werkt op cellen rekening × org × dimensies × **betaalmaand**; een org-eenheid op een
+  opmaker geldt voor de eenheid en alles eronder; lege velden matchen alles (naar rato verdeeld).
+- Realisatie = geclassificeerde **bankmutaties** (kasbasis), niet de grootboekmutaties; die
+  laatste dienen voor classificatie (tegenboeking) van bankmutaties.
+- Een open post waaraan een bankmutatie is gematcht, geldt als betaald — ook als de betaling
+  vóór de peildatum van de momentopname lag.
+- Matching op open posten vereist bewijs (factuurnummer of relatienaam), nooit bedrag alleen.
 
 ## Tests
 

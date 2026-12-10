@@ -7,7 +7,8 @@ Per *cel* = (rekening, org-eenheid, kostendrager, subsidie) × betaalmaand:
 
 - Een *opmaker* (gerealiseerde bankmutatie, open post of verplichtingstermijn) maakt de cellen
   op in de maand van zijn datum. Lege sleutelvelden (bv. een bankmutatie zonder kostenplaats)
-  matchen alles: het bedrag wordt dan naar rato van |begroot| over de passende cellen verdeeld.
+  matchen alles; een org-eenheid matcht zichzelf én alles eronder (met `org_paden`), zoals bij
+  patroontoewijzingen. Het bedrag wordt naar rato van |begroot| over de passende cellen verdeeld.
   Zonder rekening maakt een opmaker niets op.
 - `rest` wordt naar rato over de afzonderlijke begrote stromen van de cel verdeeld (exact op
   centen, restcent naar de laatste).
@@ -23,7 +24,7 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Iterable
+from typing import Iterable, Mapping
 
 from ..enums import Herkomst, OpenPostSoort
 from .geld import NUL, rond, verdeel
@@ -77,9 +78,13 @@ def _sleutel(k) -> tuple:
     return (k.account_id, k.org_unit_id, k.kostendrager_value_id, k.subsidie_value_id)
 
 
-def _past(opm: Opmaker, sleutel: tuple) -> bool:
-    eigen = (opm.account_id, opm.org_unit_id, opm.kostendrager_value_id, opm.subsidie_value_id)
-    return opm.account_id is not None and all(e is None or e == s for e, s in zip(eigen, sleutel))
+def _past(opm: Opmaker, sleutel: tuple, org_paden: Mapping[int, tuple[int, ...]]) -> bool:
+    acc, org, kd, sub = sleutel
+    if opm.account_id is None or opm.account_id != acc:
+        return False
+    if opm.org_unit_id is not None and opm.org_unit_id != org and opm.org_unit_id not in org_paden.get(org, ()):
+        return False
+    return all(e is None or e == s for e, s in ((opm.kostendrager_value_id, kd), (opm.subsidie_value_id, sub)))
 
 
 def _begrens(rest: Decimal, begroot: Decimal) -> Decimal:
@@ -87,7 +92,7 @@ def _begrens(rest: Decimal, begroot: Decimal) -> Decimal:
 
 
 def net(begroot: Iterable[Kasstroom], opmakers: Iterable[Opmaker], peildatum: date, *, inhaal: bool = False,
-        werkdag: Werkdagfunctie = is_werkdag) -> NettingResultaat:
+        org_paden: Mapping[int, tuple[int, ...]] | None = None, werkdag: Werkdagfunctie = is_werkdag) -> NettingResultaat:
     stromen = list(begroot)
     cellen: dict[tuple, list[int]] = defaultdict(list)          # (sleutel, (j, m)) -> indexen
     for i, k in enumerate(stromen):
@@ -101,7 +106,7 @@ def net(begroot: Iterable[Kasstroom], opmakers: Iterable[Opmaker], peildatum: da
     opgemaakt_soort_cel: dict[tuple, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: NUL))
     for o in opmakers:
         kandidaten = [c for c in per_maand.get((o.datum.year, o.datum.month), [])
-                      if som_cel[c] and _past(o, c[0])]
+                      if som_cel[c] and _past(o, c[0], org_paden or {})]
         if not kandidaten or not o.bedrag:
             continue
         delen = verdeel(o.bedrag, [abs(som_cel[c]) for c in kandidaten])

@@ -10,6 +10,9 @@ import Begrotingen from "./pages/Begrotingen";
 import Bank from "./pages/Bank";
 import Patronen from "./pages/Patronen";
 import Stamdata from "./pages/Stamdata";
+import Realisatie from "./pages/Realisatie";
+import OpenPosten from "./pages/OpenPosten";
+import Verplichtingen from "./pages/Verplichtingen";
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -37,6 +40,9 @@ export default function App() {
         <Route path="/bank" element={<Bank />} />
         <Route path="/patronen" element={<Patronen />} />
         <Route path="/stamdata" element={<Stamdata />} />
+        <Route path="/realisatie" element={<Realisatie />} />
+        <Route path="/open-posten" element={<OpenPosten />} />
+        <Route path="/verplichtingen" element={<Verplichtingen />} />
         <Route path="/2fa" element={<TweeFA />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>

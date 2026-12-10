@@ -214,7 +214,7 @@ def bereken(db: Session, p: Liquiditeitsprognose) -> dict:
                          k.subsidie_value_id) for k in op_stromen]
     opmakers += [Opmaker(k.datum, k.bedrag, VERPLICHTING, k.account_id, k.org_unit_id, k.kostendrager_value_id,
                          k.subsidie_value_id) for k in vervangend]
-    netto = net(res.kasstromen, opmakers, p.peildatum, inhaal=p.inhaal)
+    netto = net(res.kasstromen, opmakers, p.peildatum, inhaal=p.inhaal, org_paden=org_paden(db, org_id))
     alle = netto.kasstromen + op_stromen + vp_stromen
 
     cat, cat_meld = categorie_map(db, org_id)

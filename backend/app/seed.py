@@ -13,7 +13,7 @@ Gebruik:  PYTHONPATH=. .venv/bin/python -m app.seed
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -190,6 +190,8 @@ def demo(db: Session, org: Organization) -> str:
         db.flush()
         db.add(BankSaldo(bankrekening_id=b.id, datum=date(DEMO_JAAR - 1, 12, 31),
                          saldo=(totaal_rijks * Decimal("0.07")).quantize(Decimal(1)), bron=SaldoBron.HANDMATIG))
+    if bank_acc:
+        _demo_realisatie(db, org, root, eerste_rekening)
     p = Liquiditeitsprognose(organization_id=org.id, naam=f"Prognose december {DEMO_JAAR - 1} (demo)",
                              budget_version_id=v.id, peildatum=date(DEMO_JAAR - 1, 12, 31), horizon_maanden=18)
     db.add(p)
@@ -197,6 +199,56 @@ def demo(db: Session, org: Organization) -> str:
     r = bereken(db, p)
     db.commit()
     return f"✓ demo: {len(kps)} kostenplaatsen, {len(bedragen)} begrotingsbedragen, {r['regels']} kasstroomregels"
+
+
+def _demo_realisatie(db: Session, org: Organization, root: OrgUnit, eerste_rekening) -> None:
+    """Fase 2-demo (fictieve relaties): open posten per 31-12, een bankafschrift met deels
+    matchbare mutaties en twee contracten."""
+    from .engines.geld import rond
+    from .enums import OpenPostSoort
+    from .importers.bank import Afschrift, BankRegel
+    from .models import OpenPost, Verplichting
+    from .realisatie import schrijf_afschriften
+
+    peil = date(DEMO_JAAR - 1, 12, 31)
+    posten = [
+        (OpenPostSoort.DEBITEUR, "Ouders groep 8 (demo)", "OB-2026-118", date(2026, 11, 30), Decimal("2450.00"), None),
+        (OpenPostSoort.DEBITEUR, "Gemeente Voorbeeldstad (demo)", "GV-2026-07", date(2027, 1, 20), Decimal("38500.00"), None),
+        (OpenPostSoort.DEBITEUR, "Sportvereniging Demo", "VH-2026-33", date(2026, 10, 15), Decimal("1200.00"), date(2027, 3, 1)),
+        (OpenPostSoort.CREDITEUR, "Leermiddelen BV (demo)", "LM-90211", date(2027, 1, 15), Decimal("18750.00"), None),
+        (OpenPostSoort.CREDITEUR, "ICT Diensten (demo)", "ICT-5521", date(2027, 1, 31), Decimal("9200.00"), None),
+        (OpenPostSoort.CREDITEUR, "Schoonmaak Demo BV", "SD-1201", date(2026, 12, 20), Decimal("14300.00"), None),
+    ]
+    acc_ov = eerste_rekening("4.4")
+    for soort, naam, nr, verval, bedrag, verwacht in posten:
+        db.add(OpenPost(organization_id=org.id, soort=soort, relatie_naam=naam, factuurnummer=nr, vervaldatum=verval,
+                        factuurdatum=verval - timedelta(days=30), bedrag_open=bedrag, peildatum=peil,
+                        verwachte_betaaldatum=verwacht, account_id=acc_ov if soort == OpenPostSoort.CREDITEUR else None))
+    db.flush()
+    b = db.execute(select(Bankrekening).where(Bankrekening.organization_id == org.id)).scalar()
+    regels = [
+        BankRegel(date(2026, 12, 28), Decimal("2450.00"), None, "NL02RABO0123456789", "Fam. de Vries", "betaling OB-2026-118", "E2E-1"),
+        BankRegel(date(2026, 12, 29), Decimal("-14300.00"), None, "NL20INGB0001234567", "Schoonmaak Demo BV", "factuur SD-1201", "E2E-2"),
+        BankRegel(date(2026, 12, 30), Decimal("-312.40"), None, "NL55ABNA0000000001", "Telecom Demo", "abonnement december", "E2E-3"),
+        BankRegel(date(2026, 12, 30), Decimal("-89.00"), None, None, "Webwinkel Demo", "bestelling 4471", "E2E-4"),
+        BankRegel(date(2026, 12, 31), Decimal("650.00"), None, "NL69INGB0123456789", "Onbekende afzender", "terugbetaling", "E2E-5"),
+    ]
+    schrijf_afschriften(db, org.id, [Afschrift(b.iban, [], regels)], "demo-afschrift.xml")
+
+    energie = db.execute(select(Kasstroompatroon).where(Kasstroompatroon.organization_id == org.id,
+                                                        Kasstroompatroon.code == "ENERGIE_VOORSCHOT")).scalar()
+    acc_energie, acc_schoon = eerste_rekening("4.3.4"), eerste_rekening("4.3.5")
+    if acc_energie:
+        db.add(Verplichting(organization_id=org.id, naam="Energiecontract 2027–2029 (demo)", relatie_naam="Energie Demo",
+                            tegenrekening_iban="NL86INGB0002445588", account_id=acc_energie, org_unit_id=root.id,
+                            patroon_id=energie.id if energie else None, termijnbedrag=Decimal("95000"),
+                            startdatum=date(DEMO_JAAR, 1, 1), einddatum=date(DEMO_JAAR + 2, 12, 31),
+                            verwacht_jaarbedrag=Decimal("1260000"), indexatie_pct=Decimal("0.03"), indexatiemaand=1))
+    if acc_schoon:
+        db.add(Verplichting(organization_id=org.id, naam="Schoonmaak (demo)", relatie_naam="Schoonmaak Demo BV",
+                            tegenrekening_iban="NL20INGB0001234567", account_id=acc_schoon, org_unit_id=root.id,
+                            termijnbedrag=rond(Decimal("14300")), startdatum=date(DEMO_JAAR - 1, 8, 1), einddatum=None))
+    db.flush()
 
 
 if __name__ == "__main__":

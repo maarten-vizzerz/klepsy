@@ -149,3 +149,14 @@ def test_matching_grootboek_niet_uniek_geen_gok():
     muts = [Mutatie(1, 1, date(2027, 1, 7), D("-50"))]
     gb = [GrootboekM(1, date(2027, 1, 7), D("50"), 4410), GrootboekM(2, date(2027, 1, 7), D("50"), 4420)]
     assert classificeer(muts, grootboek=gb)[0].bron == ClassificatieBron.ONBEKEND
+
+
+def test_netting_org_eenheid_geldt_voor_alles_eronder():
+    # contract op school 10 maakt kostenplaatsen 100 (onder 10) op, niet 200 (onder 20)
+    begroot = [ks(date(2027, 3, 1), "-1000", org=100), ks(date(2027, 3, 1), "-1000", org=200)]
+    paden = {100: (1, 10, 100), 200: (1, 20, 200)}
+    r = net(begroot, [Opmaker(date(2027, 3, 31), D("-400"), VERPLICHTING, 4, 10)], PEIL, org_paden=paden)
+    assert sorted((k.org_unit_id, k.bedrag) for k in r.kasstromen) == [(100, D("-600")), (200, D("-1000"))]
+    # zonder boom: exact, dus niets opgemaakt
+    r = net(begroot, [Opmaker(date(2027, 3, 31), D("-400"), VERPLICHTING, 4, 10)], PEIL)
+    assert sum(k.bedrag for k in r.kasstromen) == D("-2000")

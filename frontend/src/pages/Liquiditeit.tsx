@@ -5,8 +5,10 @@ import { eur0, inputCls, OrgSelect, PageTitle, periodeLabel } from "../component
 import { Badge, Card, Drawer, Empty, Spinner } from "../components/ui";
 import { usePrognose } from "../prognose";
 
-interface Rij { categorie_id: number | null; account_id: number | null; rekening: string; nummer: string;
+interface Rij { categorie_id: number | null; account_id: number | null; herkomst: string | null; rekening: string; nummer: string;
   groep_pad: { id: number; code: string; naam: string }[]; waarden: Record<string, number> }
+interface Kolom { key: string; label: string | null; type: "week" | "maand"; van: string; tot: string }
+interface Matrix { kolommen: Kolom[]; perioden: string[]; rijen: Rij[]; saldo: Record<string, number> }
 interface Categorie { id: number; parent_id: number | null; code: string; naam: string }
 interface Cel { id: number; datum: string; bedrag: number; herkomst: string; herkomst_id: number | null; patroon: string | null;
   toewijzing_id: number | null; periode: string | null; kostenplaats: string | null }
@@ -27,17 +29,13 @@ export default function Liquiditeit() {
   const { huidig, orgUnitId, setOrgUnitId } = usePrognose();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [cel, setCel] = useState<{ titel: string; q: string } | null>(null);
-  const matrix = useQuery<{ perioden: string[]; rijen: Rij[] }>({
-    queryKey: ["matrix", huidig?.id, orgUnitId],
-    queryFn: () => api.get(`/api/prognoses/${huidig!.id}/matrix${orgUnitId ? `?org_unit_id=${orgUnitId}` : ""}`),
+  const [weken, setWeken] = useState(true);
+  const matrix = useQuery<Matrix>({
+    queryKey: ["matrix", huidig?.id, orgUnitId, weken],
+    queryFn: () => api.get(`/api/prognoses/${huidig!.id}/matrix?weken=${weken}${orgUnitId ? `&org_unit_id=${orgUnitId}` : ""}`),
     enabled: !!huidig,
   });
   const cats = useQuery<Categorie[]>({ queryKey: ["categorieen"], queryFn: () => api.get("/api/kasstroomcategorieen") });
-  const saldo = useQuery<{ maanden: { periode: string; beschikbaar: number }[] }>({
-    queryKey: ["saldo", huidig?.id, orgUnitId],
-    queryFn: () => api.get(`/api/prognoses/${huidig!.id}/saldo${orgUnitId ? `?org_unit_id=${orgUnitId}` : ""}`),
-    enabled: !!huidig,
-  });
   const regels = useQuery<Cel[]>({ queryKey: ["cel", huidig?.id, cel?.q], queryFn: () => api.get(`/api/prognoses/${huidig!.id}/cel?${cel!.q}`), enabled: !!cel });
 
   // categorie-volgorde: ouders met hun kinderen
@@ -56,9 +54,11 @@ export default function Liquiditeit() {
   if (!huidig) return <><PageTitle title="Liquiditeitsbegroting" /><Empty>Nog geen prognose.</Empty></>;
   const m = matrix.data;
   const toggle = (k: string) => setOpen((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
+  const kol = new Map((m?.kolommen ?? []).map((k) => [k.key, k]));
+  const kopLabel = (p: string) => kol.get(p)?.label ?? periodeLabel(p);
   const drill = (titel: string, p: string, extra: string) => {
-    const [j, mm] = p.split("-");
-    setCel({ titel: `${titel} · ${periodeLabel(p)}`, q: `jaar=${j}&maand=${Number(mm)}${extra}${orgUnitId ? `&org_unit_id=${orgUnitId}` : ""}` });
+    const k = kol.get(p)!;
+    setCel({ titel: `${titel} · ${kopLabel(p)} (${k.van} – ${k.tot})`, q: `van=${k.van}&tot=${k.tot}${extra}${orgUnitId ? `&org_unit_id=${orgUnitId}` : ""}` });
   };
   const td = "px-2 py-1 text-right tnum whitespace-nowrap";
   const cell = (v: number, onClick?: () => void, extra = "") => (
@@ -70,8 +70,10 @@ export default function Liquiditeit() {
   const ouderGetoond = new Set<number>();   // per render: kopregel per oudercategorie één keer
   return (
     <>
-      <PageTitle title="Liquiditeitsbegroting" sub="Kasstromen per categorie, verdichting en rekening. Klik op een bedrag voor de herkomst."
-        right={<div className="flex gap-2"><PrognoseKiezer /><div className="w-64"><OrgSelect value={orgUnitId} onChange={setOrgUnitId} /></div></div>} />
+      <PageTitle title="Liquiditeitsbegroting" sub="Kasstromen per categorie, verdichting en rekening — begroting (na netting), open posten en verplichtingen. Klik op een bedrag voor de herkomst."
+        right={<div className="flex items-center gap-2">
+          <label className="flex items-center gap-1.5 whitespace-nowrap text-[13px] text-ink-soft"><input type="checkbox" checked={weken} onChange={(e) => setWeken(e.target.checked)} /> eerst per week</label>
+          <PrognoseKiezer /><div className="w-64"><OrgSelect value={orgUnitId} onChange={setOrgUnitId} /></div></div>} />
       {!m ? <Spinner /> : (
         <Card className="overflow-hidden">
           <div className="max-h-[calc(100vh-220px)] overflow-auto">
@@ -79,7 +81,7 @@ export default function Liquiditeit() {
               <thead className="sticky top-0 z-10 bg-surface">
                 <tr>
                   <th className="sticky left-0 z-20 min-w-[300px] border-b border-line bg-surface px-3 py-2 text-left font-medium text-muted">€</th>
-                  {m.perioden.map((p) => <th key={p} className="border-b border-line px-2 py-2 text-right font-medium text-muted">{periodeLabel(p)}</th>)}
+                  {m.kolommen.map((k) => <th key={k.key} title={`${k.van} – ${k.tot}`} className={`border-b border-line px-2 py-2 text-right font-medium ${k.type === "week" ? "text-brand-700" : "text-muted"}`}>{kopLabel(k.key)}</th>)}
                   <th className="border-b border-line px-3 py-2 text-right font-semibold text-ink-soft">Totaal</th>
                 </tr>
               </thead>
@@ -124,7 +126,7 @@ export default function Liquiditeit() {
                             {open.has(gk) && gr.map((r) => (
                               <tr key={`${gk}a${r.account_id}`} className="text-ink-soft">
                                 <td className="sticky left-0 truncate bg-surface py-1 pl-12 pr-3 text-[12px]">{r.rekening}</td>
-                                {m.perioden.map((p) => <Fragment key={p}>{cell(r.waarden[p] ?? 0, () => drill(r.rekening, p, `&account_id=${r.account_id}`))}</Fragment>)}
+                                {m.perioden.map((p) => <Fragment key={p}>{cell(r.waarden[p] ?? 0, () => drill(r.rekening, p, r.account_id ? `&account_id=${r.account_id}` : `&herkomst=${r.herkomst}`))}</Fragment>)}
                                 <td className={td}>{eur0(m.perioden.reduce((s, p) => s + (r.waarden[p] ?? 0), 0))}</td>
                               </tr>
                             ))}
@@ -139,13 +141,11 @@ export default function Liquiditeit() {
                   {m.perioden.map((p) => <td key={p} className={`${td} border-t-2 border-ink/20`}>{eur0(som(m.rijen, p))}</td>)}
                   <td className={`${td} border-t-2 border-ink/20`}>{eur0(m.perioden.reduce((s, p) => s + som(m.rijen, p), 0))}</td>
                 </tr>
-                {saldo.data && (
-                  <tr className="font-semibold text-brand-800">
-                    <td className="sticky left-0 bg-surface px-3 py-2">Saldo einde maand (direct beschikbaar)</td>
-                    {saldo.data.maanden.map((s) => <td key={s.periode} className={td}>{eur0(s.beschikbaar)}</td>)}
-                    <td />
-                  </tr>
-                )}
+                <tr className="font-semibold text-brand-800">
+                  <td className="sticky left-0 bg-surface px-3 py-2">Eindsaldo (direct beschikbaar)</td>
+                  {m.perioden.map((p) => <td key={p} className={td}>{eur0(m.saldo[p])}</td>)}
+                  <td />
+                </tr>
               </tbody>
             </table>
           </div>
@@ -162,7 +162,7 @@ export default function Liquiditeit() {
               {regels.data?.map((r) => (
                 <tr key={r.id} className="border-t border-line">
                   <td className="py-1.5 tnum">{r.datum}</td>
-                  <td><Badge tone={r.herkomst === "BEGROTING" ? "info" : r.herkomst === "AFGELEID" ? "brand" : "neutral"}>{r.herkomst.toLowerCase()}</Badge>
+                  <td><Badge tone={r.herkomst === "BEGROTING" ? "info" : r.herkomst === "AFGELEID" ? "brand" : r.herkomst === "OPEN_POST" ? "warn" : r.herkomst === "VERPLICHTING" ? "good" : "neutral"}>{r.herkomst.toLowerCase()}</Badge>
                     {r.herkomst_id ? <span className="ml-1 text-muted">#{r.herkomst_id}</span> : null}</td>
                   <td>{r.patroon ?? "–"}{r.toewijzing_id ? <span className="text-muted"> (toew. #{r.toewijzing_id})</span> : ""}</td>
                   <td className="tnum">{r.periode ?? "–"}</td>

@@ -70,3 +70,21 @@ export const datumNL = (iso: string | null | undefined) =>
   iso ? new Date(iso + (iso.length === 10 ? "T00:00:00" : "")).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" }) : "–";
 export const MAANDEN = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
 export const periodeLabel = (p: string) => { const [j, m] = p.split("-"); return `${MAANDEN[Number(m) - 1]} ${j.slice(2)}`; };
+
+export interface Rekening { id: number; nummer: string; omschrijving: string; type: string; group_id: number | null }
+
+export function useRekeningen() {
+  const q = useQuery<{ rekeningen: Rekening[] }>({ queryKey: ["rekeningschema"], queryFn: () => api.get("/api/rekeningschema") });
+  return q.data?.rekeningen ?? [];
+}
+
+export function RekeningSelect({ value, onChange, leeg = "Kies rekening…", filter }: {
+  value: number | null; onChange: (v: number | null) => void; leeg?: string; filter?: (r: Rekening) => boolean }) {
+  const reks = useRekeningen().filter(filter ?? (() => true));
+  return (
+    <select className={inputCls} value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+      <option value="">{leeg}</option>
+      {reks.map((r) => <option key={r.id} value={r.id}>{r.nummer} {r.omschrijving}</option>)}
+    </select>
+  );
+}

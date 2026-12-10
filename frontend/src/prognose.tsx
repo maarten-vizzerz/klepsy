@@ -13,6 +13,11 @@ export interface Prognose {
   berekend_op: string | null;
   meldingen: number;
   regels: number | null;
+  weken_detail: number;
+  inhaal: boolean;
+  vervallen_open_post_dagen: number;
+  netting: { begroot: number; opgemaakt: Record<string, number>; vervallen: number; ingehaald: number; open_posten: number;
+    open_posten_bedrag: number; verplichtingstermijnen: number; realisatie_mutaties: number } | null;
 }
 
 interface State {

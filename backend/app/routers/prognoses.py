@@ -183,7 +183,7 @@ def matrix(pid: int, org_unit_id: int | None = None, weken: bool = False, user: 
     for (cat, acc, herk), waarden in cellen.items():
         a = accounts.get(acc)
         pad = gpad.get(a.group_id, ()) if a and a.group_id else ()
-        rijen.append({"categorie_id": cat, "account_id": acc,
+        rijen.append({"categorie_id": cat, "account_id": acc, "herkomst": herk,
                       "rekening": f"{a.nummer} {a.omschrijving}" if a else zonder.get(herk, "(geen rekening)"),
                       "nummer": a.nummer if a else "~",
                       "groep_pad": [{"id": g, "code": groepen[g].efj_code or groepen[g].code, "naam": groepen[g].naam}
