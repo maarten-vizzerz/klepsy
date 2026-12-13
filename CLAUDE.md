@@ -63,7 +63,8 @@ De stack en projectstructuur spiegelen Futuro (`../futuro`); bij twijfel: kijk h
   `afas_sync.py` (synchronisatie in één transactie + CLI voor cron), `geheim.py` (Fernet, tokens in rust).
 - `backend/app/inrichting.py` — onderwijs-standaardtoewijzingen op EFJ-verdichtingen (§6).
 - `backend/app/routers/` — `stamdata`, `begrotingen`, `bank`, `patronen`, `prognoses`, `realisatie`,
-  `verplichtingen`, `scenarios` (incl. handmatige correcties), `kengetallen`, `koppelingen`, `auth`.
+  `verplichtingen`, `scenarios` (incl. handmatige correcties), `kengetallen`, `koppelingen`, `auth`,
+  `gebruikers` (alleen BEHEERDER).
 - `backend/app/seed.py` — organisatie, categorieën, systeempatronen en gebruikers (lokaal demo-accounts,
   in productie alleen de beheerder uit `SEED_ADMIN_*`), daarna `demo_vo.py`.
 - `backend/app/demo_vo.py` — **fictieve** VO-demodataset (7 scholen, ≈ € 78 mln baten, saldo 6,05 → ≈ 2,7 mln
@@ -72,7 +73,8 @@ De stack en projectstructuur spiegelen Futuro (`../futuro`); bij twijfel: kijk h
   **`seed_data/` (Futuro-xlsx, klantdata) staat in .gitignore en .dockerignore — de repo is publiek.**
 - `frontend/src/pages/` — Dashboard, Liquiditeit (matrix weken/maanden + drill-down), Prognoses,
   Realisatie (werklijst, import, regels), OpenPosten, Verplichtingen, Scenarios, Vergelijken,
-  Kengetallen, Rapport (printweergave = PDF), Begrotingen, Bank, Patronen, Stamdata, Koppelingen.
+  Kengetallen, Rapport (printweergave = PDF), Begrotingen, Bank, Patronen, Stamdata, Koppelingen,
+  Gebruikers, Beveiliging (wachtwoord + 2FA; zonder zijbalk zolang een verplichting openstaat).
 
 ## Ontwerpkeuzes fase 2 (niet letterlijk in ONTWERP.md)
 
@@ -114,6 +116,22 @@ De stack en projectstructuur spiegelen Futuro (`../futuro`); bij twijfel: kijk h
 - Gebruik per bankrekening óf AFAS óf bankafschriften (CAMT/CSV), niet beide: anders dubbel.
 - Tokens versleuteld in rust (`KLEPSY_KOPPELING_SLEUTEL`), alleen schrijfbaar via de API, nooit
   in de audittrail. Omgevingsnummer en connectornamen strikt gevalideerd (komen in host/pad).
+
+## Gebruikers en beveiliging
+
+- Gebruikersbeheer alleen voor BEHEERDER (`/api/gebruikers`): aanmaken met rol en scope (`user_scope`:
+  org-eenheid óf rekeningschema-tak, lezen/schrijven), **deactiveren i.p.v. verwijderen**, resets.
+- Nieuwe gebruiker en wachtwoord-reset: **tijdelijk wachtwoord**, eenmalig getoond, nooit gelogd; de beheerder
+  geeft het zelf door (nog geen mailprovider). Bij de eerste keer inloggen verplicht wijzigen.
+- **2FA verplicht voor CONTROLLER en BEHEERDER** (TOTP + 10 herstelcodes, Argon2-gehasht). Afgedwongen in
+  `security.current_user` (403 met `code` WACHTWOORD_WIJZIGEN / TWEE_FACTOR_INSTELLEN); alleen `/auth/me`,
+  `/auth/wachtwoord` en het instellen van 2FA gebruiken `current_user_basis`. Lokaal uit via
+  `KLEPSY_TWEE_FACTOR_VERPLICHT=false` (dev.sh); tests zetten het per test aan.
+- Extra velden staan in de Klepsy-eigen tabel `gebruiker_beveiliging`, niet in `app_user` (Futuro-compat).
+  `sessie_versie` ophogen (`trek_sessies_in`) beëindigt alle sessies van een gebruiker: bij reset,
+  deactivatie, rol/scope-wijziging en eigen wachtwoordwijziging (behalve de huidige sessie).
+- Audit: aanmaken, wijzigen (voor/na), (de)activeren, resets, 2FA aan/uit, herstelcodegebruik, in- en
+  mislukte logins. Nooit wachtwoorden, codes of hashes in `detail`.
 
 ## Tests
 

@@ -28,6 +28,15 @@ regelingen, allocatie, key drivers. Klepsy krijgt de *uitkomst* daarvan als begr
 | Plek van de enums | in `models.py` | in `app/enums.py`, opnieuw geëxporteerd door `models.py` | engines importeren enums zonder SQLAlchemy |
 | Annotatie van `Numeric`-kolommen | `Mapped[float]` | `Mapped[Decimal]` | conventie "geen float voor geld"; het kolomtype `Numeric(p,s)` is ongewijzigd |
 
+## Klepsy-eigen tabellen naast gedeelde tabellen
+
+| Tabel | Hoort bij | Waarom niet in de gedeelde tabel |
+|---|---|---|
+| `gebruiker_beveiliging` | `app_user` (1-op-1, `user_id` = PK) | tijdelijk wachtwoord, sessieversie en deactivatiegegevens; `app_user` blijft bit-compatibel met Futuro |
+
+Let op: Klepsy gebruikt `app_user.last_login_at` (bestaande kolom) en zet bij het uitzetten of resetten
+van 2FA ook `totp_secret` op NULL.
+
 ## Uitbreidingen op gedeelde enums (af te stemmen met Futuro)
 
 Enums worden als varchar opgeslagen (`native_enum=False`, lengte 40), dus nieuwe waarden vragen

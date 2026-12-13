@@ -9,8 +9,16 @@ async function handle(res: Response) {
       const body = await res.json().catch(() => null);
       detail = body?.detail ?? detail;
     }
-    const err = new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    const code = typeof detail === "object" && detail ? (detail as any).code : undefined;
+    const melding = typeof detail === "string" ? detail : (detail as any)?.melding ?? JSON.stringify(detail);
+    const err = new Error(melding);
     (err as any).status = res.status;
+    (err as any).code = code;
+    // vangnet: de server eist eerst een nieuw wachtwoord of 2FA, of de sessie is beëindigd
+    // (niet voor /api/auth/*: die halen de status zelf op, anders ontstaat een lus)
+    const authPad = res.url ? new URL(res.url).pathname.startsWith("/api/auth/") : false;
+    if (!authPad && (code === "WACHTWOORD_WIJZIGEN" || code === "TWEE_FACTOR_INSTELLEN" || res.status === 401))
+      window.dispatchEvent(new CustomEvent("klepsy:auth"));
     throw err;
   }
   if (ct.includes("application/json")) return res.json();

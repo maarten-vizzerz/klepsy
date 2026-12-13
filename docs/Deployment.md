@@ -51,7 +51,17 @@ docker compose -p klepsy -f docker-compose.prod.yml exec klepsy-backend python -
 ```
 De seed is idempotent: bestaat er al een organisatie, dan doet hij niets.
 In productie maakt de seed **geen** demo-accounts met een vast wachtwoord aan, alleen de
-beheerder uit `SEED_ADMIN_*`. Extra gebruikers maak je daarna zelf aan.
+beheerder uit `SEED_ADMIN_*`. Dat wachtwoord is tijdelijk: bij de eerste keer inloggen kiest de
+beheerder een eigen wachtwoord en stelt hij tweestapsverificatie in (verplicht voor beheerder en
+controller). Bewaar de herstelcodes in de wachtwoordkluis. Daarna kan `SEED_ADMIN_WACHTWOORD` uit
+`.env`. Andere gebruikers maak je aan onder **Inrichting → Gebruikers**.
+
+Zijn telefoon én herstelcodes van de enige beheerder kwijt, dan kan alleen iemand met toegang tot de
+VPS 2FA loskoppelen:
+```bash
+docker compose -p klepsy -f docker-compose.prod.yml exec -T klepsy-db psql -U klepsy -d klepsy -c \
+  "UPDATE app_user SET totp_enabled=false, totp_secret=NULL, recovery_codes=NULL WHERE email='<e-mail>'"
+```
 
 De demodataset (`backend/app/demo_vo.py`) is volledig fictief en heeft geen bronbestanden
 nodig. `backend/seed_data/` (klantdata) komt nooit in het image (`backend/.dockerignore`).

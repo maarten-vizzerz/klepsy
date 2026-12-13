@@ -17,6 +17,10 @@ class Settings(BaseSettings):
 
     # 2FA
     totp_issuer: str = "Klepsy"
+    # Tweestapsverificatie verplicht voor controller en beheerder. Alleen lokaal (dev.sh) uit.
+    twee_factor_verplicht: bool = True
+    # Minimale lengte van een zelfgekozen wachtwoord
+    wachtwoord_min_lengte: int = 12
 
     # Uploads (onderbouwing-bijlagen) worden als bytes in de DB bewaard (lokaal, simpel).
     max_upload_mb: int = 25

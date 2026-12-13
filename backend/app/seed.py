@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from .database import SessionLocal
 from .demo_vo import BESTUUR
 from .enums import Frequentie, PatroonSoort, Role, Sector
-from .models import Kasstroomcategorie, Kasstroompatroon, Organization, User
+from .models import GebruikerBeveiliging, Kasstroomcategorie, Kasstroompatroon, Organization, User
 from .security import hash_password
 
 DEMO_WACHTWOORD = "Welkom2026!"
@@ -114,9 +114,13 @@ def gebruikers(db: Session, org: Organization) -> str:
         if len(wachtwoord) < 12:
             raise SystemExit("SEED_ADMIN_WACHTWOORD ontbreekt of is korter dan 12 tekens")
         naam = os.environ.get("SEED_ADMIN_NAAM", "").strip() or "Beheerder"
-        db.add(User(organization_id=org.id, email=email, naam=naam, role=Role.BEHEERDER,
-                    password_hash=hash_password(wachtwoord)))
-        return f"✓ beheerder {email}"
+        u = User(organization_id=org.id, email=email, naam=naam, role=Role.BEHEERDER,
+                 password_hash=hash_password(wachtwoord))
+        db.add(u)
+        db.flush()
+        # het wachtwoord uit .env is tijdelijk: bij de eerste keer inloggen wijzigen (en 2FA instellen)
+        db.add(GebruikerBeveiliging(user_id=u.id, moet_wachtwoord_wijzigen=True, sessie_versie=0))
+        return f"✓ beheerder {email} (wachtwoord wijzigen en 2FA instellen bij de eerste keer inloggen)"
     for mail, naam, role in GEBRUIKERS:
         db.add(User(organization_id=org.id, email=mail, naam=naam, role=role,
                     password_hash=hash_password(DEMO_WACHTWOORD)))

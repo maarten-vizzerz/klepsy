@@ -3,7 +3,8 @@ import { useAuth } from "./auth";
 import Shell from "./components/Shell";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
-import TweeFA from "./pages/TweeFA";
+import Beveiliging from "./pages/Beveiliging";
+import Gebruikers from "./pages/Gebruikers";
 import Liquiditeit from "./pages/Liquiditeit";
 import Prognoses from "./pages/Prognoses";
 import Begrotingen from "./pages/Begrotingen";
@@ -33,6 +34,9 @@ export default function App() {
     </Routes>
   );
 
+  // verplichte stappen eerst (tijdelijk wachtwoord, 2FA voor controller/beheerder): zonder zijbalk
+  if (user.moet_wachtwoord_wijzigen || user.moet_2fa_instellen) return <Beveiliging verplicht />;
+
   return (
     <Routes>
       <Route path="/login" element={<Navigate to="/" replace />} />
@@ -53,7 +57,9 @@ export default function App() {
         <Route path="/vergelijken" element={<Vergelijken />} />
         <Route path="/kengetallen" element={<Kengetallen />} />
         <Route path="/rapport" element={<Rapport />} />
-        <Route path="/2fa" element={<TweeFA />} />
+        <Route path="/beveiliging" element={<Beveiliging />} />
+        <Route path="/2fa" element={<Navigate to="/beveiliging" replace />} />
+        <Route path="/gebruikers" element={user.role === "BEHEERDER" ? <Gebruikers /> : <Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>

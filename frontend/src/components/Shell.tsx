@@ -21,6 +21,7 @@ const NAV: ({ to: string; label: string; icon: string; roles?: string[] } | { se
   { to: "/patronen", label: "Kasstroompatronen", icon: "◆" },
   { to: "/stamdata", label: "Stamdata", icon: "№" },
   { to: "/koppelingen", label: "Koppelingen", icon: "⇋" },
+  { to: "/gebruikers", label: "Gebruikers", icon: "☺", roles: ["BEHEERDER"] },
 ];
 
 export default function Shell() {
@@ -79,6 +80,12 @@ export default function Shell() {
               <div className="text-[11px] text-white/45">{ROLE_LABEL[user!.role] ?? user!.role}</div>
             </div>
           </div>
+          <NavLink
+            to="/beveiliging"
+            className="focusable mt-1 block w-full rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-white/55 transition hover:bg-white/5 hover:text-white"
+          >
+            Wachtwoord en 2FA
+          </NavLink>
           <button
             onClick={async () => { await logout(); navigate("/login"); }}
             className="focusable mt-1 w-full rounded-lg px-2.5 py-1.5 text-left text-[12.5px] text-white/55 transition hover:bg-white/5 hover:text-white"

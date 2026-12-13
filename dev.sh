@@ -10,6 +10,8 @@ echo "▸ Wachten op database…"
 until docker exec klepsy-db pg_isready -U klepsy -d klepsy >/dev/null 2>&1; do sleep 1; done
 
 cd "$ROOT/backend"
+# Lokaal: demo-accounts zonder verplichte 2FA (in productie staat die altijd aan)
+export KLEPSY_TWEE_FACTOR_VERPLICHT=false
 if [ ! -d .venv ]; then
   echo "▸ Backend-venv aanmaken…"
   python3.12 -m venv .venv

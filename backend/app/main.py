@@ -7,7 +7,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
 from .routers import (
-    auth, bank, begrotingen, kengetallen, koppelingen, patronen, prognoses, realisatie, scenarios, stamdata, verplichtingen,
+    auth, bank, begrotingen, gebruikers, kengetallen, koppelingen, patronen, prognoses, realisatie, scenarios, stamdata, verplichtingen,
 )
 
 if settings.session_https_only and (settings.secret_key.startswith("dev-only") or not settings.koppeling_sleutel):
@@ -25,7 +25,7 @@ app.add_middleware(
     allow_methods=["*"], allow_headers=["*"],
 )
 
-for r in (auth, stamdata, begrotingen, bank, patronen, prognoses, realisatie, verplichtingen, scenarios, kengetallen,
+for r in (auth, gebruikers, stamdata, begrotingen, bank, patronen, prognoses, realisatie, verplichtingen, scenarios, kengetallen,
           koppelingen):
     app.include_router(r.router)
 

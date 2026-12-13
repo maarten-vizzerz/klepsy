@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .database import get_db
-from .models import Account, AccountGroup, OrgUnit, Role, User, UserScope
+from .models import Account, AccountGroup, GebruikerBeveiliging, OrgUnit, Role, User, UserScope
 
 _ph = PasswordHasher()
 
@@ -27,6 +27,23 @@ def verify_password(plain: str, hashed: str) -> bool:
         return _ph.verify(hashed, plain)
     except VerifyMismatchError:
         return False
+
+
+_TEKENS = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # zonder 0/O, 1/l/I
+
+
+def tijdelijk_wachtwoord() -> str:
+    """16 tekens in vier groepen (bv. 'Kx7m-p2Qa-Rt9w-Hn3e'): goed voor te lezen en door te geven."""
+    return "-".join("".join(secrets.choice(_TEKENS) for _ in range(4)) for _ in range(4))
+
+
+def controleer_nieuw_wachtwoord(nieuw: str, email: str) -> str | None:
+    """Foutmelding of None."""
+    if len(nieuw) < settings.wachtwoord_min_lengte:
+        return f"Kies een wachtwoord van minimaal {settings.wachtwoord_min_lengte} tekens"
+    if nieuw.strip().lower() == email.strip().lower():
+        return "Je wachtwoord mag niet gelijk zijn aan je e-mailadres"
+    return None
 
 
 # ---- TOTP 2FA ------------------------------------------------------------- #
@@ -45,7 +62,7 @@ def verify_totp(secret: str, code: str) -> bool:
 
 
 # ---- Recovery codes ------------------------------------------------------- #
-def new_recovery_codes(n: int = 8) -> tuple[list[str], list[str]]:
+def new_recovery_codes(n: int = 10) -> tuple[list[str], list[str]]:
     """Retourneert (plaintext codes voor eenmalige weergave, gehashte codes voor opslag)."""
     plain = ["-".join(secrets.token_hex(2) for _ in range(2)) for _ in range(n)]
     return plain, [hash_password(c) for c in plain]
@@ -63,14 +80,61 @@ def consume_recovery_code(user: User, code: str) -> bool:
     return False
 
 
+# ---- Beveiligingsstatus (Klepsy-eigen tabel naast app_user) -------------- #
+TWEE_FACTOR_ROLLEN = (Role.CONTROLLER, Role.BEHEERDER)
+
+
+def beveiliging(db: Session, user: User) -> GebruikerBeveiliging:
+    """De beveiligingsregel van de gebruiker; maakt hem (nog niet gecommit) aan als hij ontbreekt."""
+    b = db.get(GebruikerBeveiliging, user.id)
+    if b is None:
+        b = GebruikerBeveiliging(user_id=user.id, moet_wachtwoord_wijzigen=False, sessie_versie=0)
+        db.add(b)
+    return b
+
+
+def moet_2fa_instellen(user: User) -> bool:
+    return settings.twee_factor_verplicht and user.role in TWEE_FACTOR_ROLLEN and not user.totp_enabled
+
+
+def trek_sessies_in(db: Session, user: User) -> None:
+    """Alle bestaande sessies van deze gebruiker worden ongeldig (na reset of deactivatie)."""
+    b = beveiliging(db, user)
+    b.sessie_versie = (b.sessie_versie or 0) + 1
+
+
+def start_sessie(request: Request, db: Session, user: User) -> None:
+    request.session.clear()
+    request.session["user_id"] = user.id
+    request.session["versie"] = beveiliging(db, user).sessie_versie or 0
+
+
 # ---- Sessie / current user ----------------------------------------------- #
-def current_user(request: Request, db: Session = Depends(get_db)) -> User:
+def current_user_basis(request: Request, db: Session = Depends(get_db)) -> User:
+    """Ingelogd en actief, met een geldige sessieversie. Zonder de verplichtingen hieronder:
+    alleen voor /auth/me, wachtwoord wijzigen en 2FA instellen."""
     uid = request.session.get("user_id")
     if not uid:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Niet ingelogd")
     user = db.get(User, uid)
     if not user or not user.is_active:
+        request.session.clear()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sessie ongeldig")
+    if request.session.get("versie", 0) != (beveiliging(db, user).sessie_versie or 0):
+        request.session.clear()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Je sessie is beëindigd; log opnieuw in")
+    return user
+
+
+def current_user(request: Request, user: User = Depends(current_user_basis), db: Session = Depends(get_db)) -> User:
+    """Ingelogd én aan de verplichtingen voldaan: tijdelijk wachtwoord gewijzigd en (voor controller
+    en beheerder) tweestapsverificatie ingesteld. Server-side afgedwongen op elk endpoint."""
+    if beveiliging(db, user).moet_wachtwoord_wijzigen:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "WACHTWOORD_WIJZIGEN",
+                                                        "melding": "Wijzig eerst je tijdelijke wachtwoord"})
+    if moet_2fa_instellen(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "TWEE_FACTOR_INSTELLEN",
+                                                        "melding": "Stel eerst tweestapsverificatie in"})
     return user
 
 

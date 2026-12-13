@@ -84,7 +84,7 @@ export default function Login() {
         <div className="p-9">
           <h2 className="font-display text-[20px] font-semibold tracking-tight text-ink">{stage === "login" ? "Inloggen" : "Tweestapsverificatie"}</h2>
           <p className="mt-1 text-[13px] text-muted">
-            {stage === "login" ? "Log in met je account." : "Voer de 6-cijferige code uit je authenticator-app in."}
+            {stage === "login" ? "Log in met je account." : "Voer de 6-cijferige code uit je authenticator-app in, of een herstelcode."}
           </p>
 
           {error && <div className="mt-4 rounded-lg border border-[#f3cccc] bg-[#fdeaea] px-3 py-2 text-[13px] text-[#b83232]">{error}</div>}
@@ -109,8 +109,8 @@ export default function Login() {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="000000"
-                inputMode="numeric"
-                maxLength={6}
+                autoComplete="one-time-code"
+                maxLength={9}
               />
               <Button type="submit" disabled={busy} className="w-full">{busy ? "Controleren…" : "Verifiëren"}</Button>
               <button type="button" className="w-full text-[13px] text-muted hover:text-ink-soft" onClick={() => setStage("login")}>

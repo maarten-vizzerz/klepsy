@@ -718,6 +718,18 @@ class KengetalParameter(Base):
     toelichting: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class GebruikerBeveiliging(Base):
+    """Klepsy-eigen 1-op-1-aanvulling op `app_user` (die tabel blijft bit-compatibel met Futuro):
+    tijdelijk wachtwoord, sessieversie (intrekken van sessies) en deactivatie."""
+    __tablename__ = "gebruiker_beveiliging"
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id"), primary_key=True)
+    moet_wachtwoord_wijzigen: Mapped[bool] = mapped_column(Boolean, default=False)
+    sessie_versie: Mapped[int] = mapped_column(Integer, default=0)   # ophogen = alle sessies ongeldig
+    wachtwoord_gewijzigd_op: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    gedeactiveerd_op: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    gedeactiveerd_door_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id"), nullable=True)
+
+
 class Koppeling(Base):
     """Koppeling met een boekhoudpakket (fase 4). Het token staat versleuteld in de database
     (app.koppelingen.geheim) en gaat nooit terug naar de client. `instellingen` bevat de

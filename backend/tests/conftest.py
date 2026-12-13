@@ -59,11 +59,15 @@ def client(test_engine):
         finally:
             db.close()
 
+    from app.config import settings
+    verplicht = settings.twee_factor_verplicht
+    settings.twee_factor_verplicht = False      # aan in de eigen tests (test_api_gebruikers.py)
     app.dependency_overrides[get_db] = _db
     with TestClient(app) as c:
         c.sessie = Sessie
         yield c
     app.dependency_overrides.clear()
+    settings.twee_factor_verplicht = verplicht
 
 
 def login(c, email="controller@klepsy.test"):

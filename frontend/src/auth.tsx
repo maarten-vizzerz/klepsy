@@ -7,6 +7,9 @@ export interface User {
   naam: string;
   role: string;
   totp_enabled: boolean;
+  moet_wachtwoord_wijzigen: boolean;
+  moet_2fa_instellen: boolean;
+  twee_factor_verplicht: boolean;
 }
 
 interface AuthState {
@@ -52,6 +55,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     refresh();
+    // api.ts meldt een verplichting of een beëindigde sessie: status opnieuw ophalen
+    const opnieuw = () => { refresh(); };
+    window.addEventListener("klepsy:auth", opnieuw);
+    return () => window.removeEventListener("klepsy:auth", opnieuw);
   }, []);
 
   return <Ctx.Provider value={{ user, loading, refresh, logout, setUser }}>{children}</Ctx.Provider>;
