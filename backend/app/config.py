@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     secret_key: str = "dev-only-change-me-please-0123456789abcdef"
     session_cookie: str = "klepsy_session"
     session_max_age: int = 60 * 60 * 8  # 8 uur
+    # Secure-vlag op de sessiecookie (alleen over HTTPS). Lokaal False, in productie True.
+    session_https_only: bool = False
 
     # 2FA
     totp_issuer: str = "Klepsy"

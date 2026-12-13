@@ -4,6 +4,9 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { Button } from "../components/ui";
 
+// Alleen lokaal (frontend/.env.development): demo-accounts tonen en vooraf invullen.
+const TOON_DEMO = import.meta.env.VITE_TOON_DEMO_ACCOUNTS === "true";
+
 const DEMO = [
   ["Controller", "controller@klepsy.test"],
   ["Bestuurder", "bestuurder@klepsy.test"],
@@ -13,8 +16,8 @@ const DEMO = [
 export default function Login() {
   const { setUser } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState("controller@klepsy.test");
-  const [password, setPassword] = useState("Welkom2026!");
+  const [email, setEmail] = useState(TOON_DEMO ? "controller@klepsy.test" : "");
+  const [password, setPassword] = useState(TOON_DEMO ? "Welkom2026!" : "");
   const [code, setCode] = useState("");
   const [stage, setStage] = useState<"login" | "2fa">("login");
   const [error, setError] = useState("");
@@ -90,11 +93,11 @@ export default function Login() {
             <form onSubmit={doLogin} className="mt-5 space-y-3">
               <label className="block">
                 <span className="text-[12.5px] font-medium text-ink-soft">E-mailadres</span>
-                <input className="focusable mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-[14px]" value={email} onChange={(e) => setEmail(e.target.value)} type="email" required />
+                <input className="focusable mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-[14px]" value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="username" required />
               </label>
               <label className="block">
                 <span className="text-[12.5px] font-medium text-ink-soft">Wachtwoord</span>
-                <input className="focusable mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-[14px]" value={password} onChange={(e) => setPassword(e.target.value)} type="password" required />
+                <input className="focusable mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-[14px]" value={password} onChange={(e) => setPassword(e.target.value)} type="password" autoComplete="current-password" required />
               </label>
               <Button type="submit" disabled={busy} className="w-full">{busy ? "Bezig…" : "Inloggen"}</Button>
             </form>
@@ -116,7 +119,7 @@ export default function Login() {
             </form>
           )}
 
-          {stage === "login" && (
+          {stage === "login" && TOON_DEMO && (
             <div className="mt-6 border-t border-line pt-4">
               <p className="text-[11.5px] font-medium uppercase tracking-wide text-muted">Demo-accounts (wachtwoord: Welkom2026!)</p>
               <div className="mt-2 flex flex-wrap gap-1.5">

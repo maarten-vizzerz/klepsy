@@ -13,7 +13,7 @@ cd "$ROOT/backend"
 if [ ! -d .venv ]; then
   echo "▸ Backend-venv aanmaken…"
   python3.12 -m venv .venv
-  ./.venv/bin/pip install -q -r requirements.txt
+  ./.venv/bin/pip install -q -r requirements-dev.txt
 fi
 echo "▸ Migraties + seed…"
 PYTHONPATH=. ./.venv/bin/alembic upgrade head

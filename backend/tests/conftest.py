@@ -39,7 +39,8 @@ def client(test_engine):
 
     from app.database import Base, get_db
     from app.main import app
-    from app.seed import seed
+    from app.models import Organization
+    from app.seed import gebruikers, seed
 
     with test_engine.begin() as c:
         tabellen = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
@@ -47,6 +48,9 @@ def client(test_engine):
     Sessie = sessionmaker(bind=test_engine, autoflush=False)
     with Sessie() as db:
         seed(db)
+        os.environ.pop("SEED_ADMIN_EMAIL", None)      # tests gebruiken altijd de demo-accounts
+        gebruikers(db, db.query(Organization).one())
+        db.commit()
 
     def _db():
         db = Sessie()

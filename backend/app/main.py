@@ -10,11 +10,15 @@ from .routers import (
     auth, bank, begrotingen, kengetallen, koppelingen, patronen, prognoses, realisatie, scenarios, stamdata, verplichtingen,
 )
 
+if settings.session_https_only and (settings.secret_key.startswith("dev-only") or not settings.koppeling_sleutel):
+    # productie (HTTPS) nooit met de ontwikkelsleutel of een afgeleide koppelingssleutel
+    raise RuntimeError("Zet KLEPSY_SECRET_KEY en KLEPSY_KOPPELING_SLEUTEL in productie")
+
 app = FastAPI(title="Klepsy — liquiditeitsbegroting", version="0.1.0")
 
 app.add_middleware(
     SessionMiddleware, secret_key=settings.secret_key, session_cookie=settings.session_cookie,
-    max_age=settings.session_max_age, same_site="lax", https_only=False,
+    max_age=settings.session_max_age, same_site="lax", https_only=settings.session_https_only,
 )
 app.add_middleware(
     CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,

@@ -1,0 +1,59 @@
+# Productie-stack voor Klepsy op de Vizzer/Pinkasso-VPS (demo.klepsy.nl).
+# Sluit aan op het bestaande Caddy-netwerk (pinkasso_default); de draaiende
+# Caddy bereikt de containers via hun container_name. Geen publieke host-poorten;
+# alleen de db op de VPS-loopback (127.0.0.1:5435) voor DBeaver via SSH-tunnel.
+#
+#   docker compose -p klepsy -f docker-compose.prod.yml up -d --build
+services:
+  klepsy-db:
+    container_name: klepsy-db
+    image: postgres:16-alpine
+    # Alleen op de VPS-loopback gepubliceerd (niet op het internet): DBeaver-
+    # toegang loopt via een SSH-tunnel naar 127.0.0.1:5435.
+    ports:
+      - "127.0.0.1:5435:5432"
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: klepsy
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD ontbreekt in .env}
+      POSTGRES_DB: klepsy
+    volumes:
+      - klepsy-db-data:/var/lib/postgresql/data
+    networks:
+      - default
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U klepsy -d klepsy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  klepsy-backend:
+    container_name: klepsy-backend
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Interne DB-verbinding (overschrijft een eventuele KLEPSY_DATABASE_URL uit .env).
+      KLEPSY_DATABASE_URL: postgresql+psycopg://klepsy:${DB_PASSWORD}@klepsy-db:5432/klepsy
+    depends_on:
+      klepsy-db:
+        condition: service_healthy
+    networks:
+      - default
+
+  klepsy-frontend:
+    container_name: klepsy-frontend
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - klepsy-backend
+    networks:
+      - default
+
+volumes:
+  klepsy-db-data:
+
+networks:
+  default:
+    external: true
+    name: pinkasso_default

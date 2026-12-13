@@ -64,8 +64,12 @@ De stack en projectstructuur spiegelen Futuro (`../futuro`); bij twijfel: kijk h
 - `backend/app/inrichting.py` — onderwijs-standaardtoewijzingen op EFJ-verdichtingen (§6).
 - `backend/app/routers/` — `stamdata`, `begrotingen`, `bank`, `patronen`, `prognoses`, `realisatie`,
   `verplichtingen`, `scenarios` (incl. handmatige correcties), `kengetallen`, `koppelingen`, `auth`.
-- `backend/app/seed.py` — demo-organisatie; met Futuro's xlsx in `backend/seed_data/` ook een
-  demobegroting + prognose. **`seed_data/` bevat klantdata en staat in .gitignore — de repo is publiek.**
+- `backend/app/seed.py` — organisatie, categorieën, systeempatronen en gebruikers (lokaal demo-accounts,
+  in productie alleen de beheerder uit `SEED_ADMIN_*`), daarna `demo_vo.py`.
+- `backend/app/demo_vo.py` — **fictieve** VO-demodataset (7 scholen, ≈ € 78 mln baten, saldo 6,05 → ≈ 2,7 mln
+  eind 2028, krediet € 6 mln, current ratio 0,68, solvabiliteit 2 0,56); bouwt schema en org-boom zelf op.
+  Houd hem fictief: geen namen of cijfers die één-op-één een echt bestuur zijn.
+  **`seed_data/` (Futuro-xlsx, klantdata) staat in .gitignore en .dockerignore — de repo is publiek.**
 - `frontend/src/pages/` — Dashboard, Liquiditeit (matrix weken/maanden + drill-down), Prognoses,
   Realisatie (werklijst, import, regels), OpenPosten, Verplichtingen, Scenarios, Vergelijken,
   Kengetallen, Rapport (printweergave = PDF), Begrotingen, Bank, Patronen, Stamdata, Koppelingen.
@@ -123,8 +127,26 @@ De stack en projectstructuur spiegelen Futuro (`../futuro`); bij twijfel: kijk h
 
 ```bash
 ./dev.sh                                   # Postgres (5545) + backend (8065) + frontend (5174)
-cd backend && .venv/bin/pytest -q          # tests (engines hebben geen database nodig)
+cd backend && .venv/bin/pytest -q          # tests (pip install -r requirements-dev.txt)
 cd backend && PYTHONPATH=. .venv/bin/alembic revision --autogenerate -m "..."
 ```
 
 Poorten wijken af van Futuro (5544/8055/5173), zodat beide tegelijk kunnen draaien.
+
+## Deploy (demo.klepsy.nl)
+
+Zie [docs/Deployment.md](docs/Deployment.md). Zelfde opzet als Dividet: eigen stack op de Vizzer-VPS
+(`ssh vizzer-db`, `~/klepsy`) achter de bestaande Caddy op netwerk `pinkasso_default`.
+
+```bash
+docker compose -p klepsy -f docker-compose.prod.yml up -d --build          # migraties draaien bij de start
+docker compose -p klepsy -f docker-compose.prod.yml exec klepsy-backend python -m app.seed   # eenmalig
+```
+
+- `backend/Dockerfile` (python:3.12-slim, `alembic upgrade head && uvicorn`), `frontend/Dockerfile`
+  (node:22 build → nginx met SPA-fallback, `frontend/nginx.conf`), `deploy/Caddyfile.klepsy`
+  (toevoegen aan het bestaande Caddyfile), `.env.production.example` -> `.env` op de VPS.
+- Productie: `KLEPSY_SESSION_HTTPS_ONLY=true` (Secure-cookie); de backend start dan niet zonder eigen
+  `KLEPSY_SECRET_KEY` en `KLEPSY_KOPPELING_SLEUTEL`. Demo-accounts op het inlogscherm alleen met
+  `VITE_TOON_DEMO_ACCOUNTS=true` (`frontend/.env.development`, dus alleen `vite dev`).
+- `pytest` staat in `requirements-dev.txt`, niet in het productie-image.
