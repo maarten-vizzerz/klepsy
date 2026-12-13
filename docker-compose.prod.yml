@@ -29,6 +29,7 @@ services:
 
   klepsy-backend:
     container_name: klepsy-backend
+    image: klepsy-backend:latest
     build: ./backend
     restart: unless-stopped
     env_file: .env
@@ -43,6 +44,7 @@ services:
 
   klepsy-frontend:
     container_name: klepsy-frontend
+    image: klepsy-frontend:latest
     build: ./frontend
     restart: unless-stopped
     depends_on:
