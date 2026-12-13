@@ -56,12 +56,22 @@ beheerder uit `SEED_ADMIN_*`. Extra gebruikers maak je daarna zelf aan.
 De demodataset (`backend/app/demo_vo.py`) is volledig fictief en heeft geen bronbestanden
 nodig. `backend/seed_data/` (klantdata) komt nooit in het image (`backend/.dockerignore`).
 
+### Alternatief: lokaal bouwen en overzetten (aanbevolen)
+De VPS heeft geen swap en weinig vrij geheugen; een `npm run build` daar kan via de OOM-killer
+andere sites raken. Bouw daarom op de Mac voor amd64 en zet de images over:
+```bash
+docker buildx build --platform linux/amd64 -t klepsy-backend:latest --load backend
+docker buildx build --platform linux/amd64 -t klepsy-frontend:latest --load frontend
+docker save klepsy-backend:latest klepsy-frontend:latest | gzip | ssh vizzer-db 'gunzip | docker load'
+ssh vizzer-db 'cd ~/klepsy && git pull && docker compose -p klepsy -f docker-compose.prod.yml up -d --no-build'
+```
+
 ## Caddy koppelen
 Voeg het blok uit `deploy/Caddyfile.klepsy` toe aan het **bestaande** Vizzer-Caddyfile
-(maak geen nieuw bestand) en herlaad Caddy:
+(`/opt/pinkasso/Caddyfile`, container `pinkasso-caddy-1`; maak eerst een back-up), valideer en herlaad:
 ```bash
-docker exec <caddy-container> caddy reload --config /etc/caddy/Caddyfile
-# of: docker compose -p <vizzer-project> restart caddy
+docker exec pinkasso-caddy-1 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+docker exec pinkasso-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
 ```
 Het blok zet HSTS, `nosniff`, `X-Frame-Options DENY` en `Referrer-Policy`, en verwijdert de
 `Server`-header.
