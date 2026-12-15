@@ -126,7 +126,8 @@ De stack en projectstructuur spiegelen Futuro (`../futuro`); bij twijfel: kijk h
 - **2FA verplicht voor CONTROLLER en BEHEERDER** (TOTP + 10 herstelcodes, Argon2-gehasht). Afgedwongen in
   `security.current_user` (403 met `code` WACHTWOORD_WIJZIGEN / TWEE_FACTOR_INSTELLEN); alleen `/auth/me`,
   `/auth/wachtwoord` en het instellen van 2FA gebruiken `current_user_basis`. Lokaal uit via
-  `KLEPSY_TWEE_FACTOR_VERPLICHT=false` (dev.sh); tests zetten het per test aan.
+  `KLEPSY_TWEE_FACTOR_VERPLICHT=false` (dev.sh); tests zetten het per test aan. Het verplicht wijzigen van
+  het tijdelijke wachtwoord kan uit met `KLEPSY_WACHTWOORD_WIJZIGEN_VERPLICHT=false`; op demo.klepsy.nl staan beide uit.
 - Extra velden staan in de Klepsy-eigen tabel `gebruiker_beveiliging`, niet in `app_user` (Futuro-compat).
   `sessie_versie` ophogen (`trek_sessies_in`) beëindigt alle sessies van een gebruiker: bij reset,
   deactivatie, rol/scope-wijziging en eigen wachtwoordwijziging (behalve de huidige sessie).

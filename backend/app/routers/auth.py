@@ -21,7 +21,7 @@ from ..database import get_db
 from ..models import User
 from ..security import (
     TWEE_FACTOR_ROLLEN, beveiliging, consume_recovery_code, controleer_nieuw_wachtwoord, current_user,
-    current_user_basis, hash_password, moet_2fa_instellen, new_recovery_codes, new_totp_secret, start_sessie,
+    current_user_basis, hash_password, moet_2fa_instellen, moet_wachtwoord_wijzigen, new_recovery_codes, new_totp_secret, start_sessie,
     totp_uri, trek_sessies_in, verify_password, verify_totp,
 )
 from ..serializers import user as ser_user
@@ -54,7 +54,7 @@ def _qr_data_uri(uri: str) -> str:
 
 
 def _me(db: Session, user: User) -> dict:
-    return {**ser_user(user), "moet_wachtwoord_wijzigen": beveiliging(db, user).moet_wachtwoord_wijzigen,
+    return {**ser_user(user), "moet_wachtwoord_wijzigen": moet_wachtwoord_wijzigen(db, user),
             "moet_2fa_instellen": moet_2fa_instellen(user),
             "twee_factor_verplicht": settings.twee_factor_verplicht and user.role in TWEE_FACTOR_ROLLEN}
 

@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     totp_issuer: str = "Klepsy"
     # Tweestapsverificatie verplicht voor controller en beheerder. Alleen lokaal (dev.sh) uit.
     twee_factor_verplicht: bool = True
+    # Tijdelijk wachtwoord bij de eerste keer inloggen verplicht wijzigen. Uit = het tijdelijke
+    # wachtwoord blijft gewoon werken (bijv. op een demo-omgeving).
+    wachtwoord_wijzigen_verplicht: bool = True
     # Minimale lengte van een zelfgekozen wachtwoord
     wachtwoord_min_lengte: int = 12
 

@@ -152,3 +152,18 @@ def test_deactiveren_resetten_en_sessies(client):
     for verwacht in ("gebruiker.wachtwoord_reset", "gebruiker.update", "gebruiker.deactiveer", "gebruiker.activeer",
                      "gebruiker.2fa_reset"):
         assert verwacht in namen, verwacht
+
+
+def test_demo_zonder_verplichtingen(client):
+    """Demo-omgeving: wachtwoord wijzigen en 2FA niet verplicht; het tijdelijke wachtwoord werkt gewoon."""
+    from app.config import settings
+    settings.wachtwoord_wijzigen_verplicht = False
+    try:
+        login(client, "beheerder@klepsy.test")
+        r = client.post("/api/gebruikers", json={"naam": "Marc", "email": "marc@demo.nl", "role": "CONTROLLER"}).json()
+        m = nieuwe_client(client)
+        me = m.post("/api/auth/login", json={"email": "marc@demo.nl", "password": r["tijdelijk_wachtwoord"]}).json()["user"]
+        assert not me["moet_wachtwoord_wijzigen"] and not me["moet_2fa_instellen"]
+        assert m.get("/api/prognoses").status_code == 200
+    finally:
+        settings.wachtwoord_wijzigen_verplicht = True

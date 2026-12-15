@@ -126,10 +126,14 @@ def current_user_basis(request: Request, db: Session = Depends(get_db)) -> User:
     return user
 
 
+def moet_wachtwoord_wijzigen(db: Session, user: User) -> bool:
+    return settings.wachtwoord_wijzigen_verplicht and beveiliging(db, user).moet_wachtwoord_wijzigen
+
+
 def current_user(request: Request, user: User = Depends(current_user_basis), db: Session = Depends(get_db)) -> User:
     """Ingelogd én aan de verplichtingen voldaan: tijdelijk wachtwoord gewijzigd en (voor controller
     en beheerder) tweestapsverificatie ingesteld. Server-side afgedwongen op elk endpoint."""
-    if beveiliging(db, user).moet_wachtwoord_wijzigen:
+    if moet_wachtwoord_wijzigen(db, user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "WACHTWOORD_WIJZIGEN",
                                                         "melding": "Wijzig eerst je tijdelijke wachtwoord"})
     if moet_2fa_instellen(user):
